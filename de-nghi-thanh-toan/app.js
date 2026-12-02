@@ -193,7 +193,7 @@
     $('fNgayTrong').checked = !!d.ngayTrong; $('fInTen').checked = !!d.inTen;
     document.querySelectorAll('input[name=ht]').forEach(r => { r.checked = r.value === d.ht; });
     document.querySelectorAll('input[name=kho]').forEach(r => { r.checked = r.value === d.kho; });
-    renderItems(); renderTong(); renderChips(); renderPreview();
+    renderItems(); renderTong(); renderChips(); renderPreview(); renderTrung();
   }
   function renderItems() {
     $('itBody').innerHTML = d.items.map((it, i) => `<tr data-i="${i}">
@@ -213,7 +213,7 @@
     $('tongTien').textContent = t ? vnd(t) : '';
     $('bangChu').textContent = t ? bangChu(t) : '—';
   }
-  function changed() { saveDraft(); renderTong(); renderPreview(); }
+  function changed() { saveDraft(); renderTong(); renderPreview(); renderTrung(); }
 
   Object.entries(F).forEach(([id, k]) => $(id).addEventListener('input', () => {
     if (k === 'ky') { d.ky = $(id).value; d.lyDo = doiKy(d.lyDo, d.ky); $('fLyDo').value = d.lyDo; }
@@ -520,8 +520,10 @@
     if (!d.mauId && moi.length) d.lyDo = boBienSo(d.lyDo); // nhiều HĐ (nhiều xe) -> lý do chung
     saveDraft(); renderForm();
     const trung = nhom.length - moi.length;
+    const daLap = hdTrung(d, chiMucHd()).length;
     msg($('lpMsg'), `Đã thêm ${moi.length} hóa đơn vào phiếu đang lập của <b>${esc(nhom[0].ban || d.tenTK || '?')}</b>${trung ? ` (bỏ ${trung} HĐ đã có)` : ''} — phiếu giờ có ${d.items.length} dòng, tổng ${vnd(tong(d))}. Muốn lập phiếu riêng thì bấm "Phiếu mới" trước khi thả.`
-      + (moi.some(h => !h.tong) ? '<br>⚠ Có hóa đơn không đọc được tổng tiền — nhập tay.' : ''), !moi.some(h => !h.tong));
+      + (moi.some(h => !h.tong) ? '<br>⚠ Có hóa đơn không đọc được tổng tiền — nhập tay.' : '')
+      + (daLap ? '<br>⚠ Có hóa đơn <b>đã làm đề nghị thanh toán trước đây</b> — xem khung đỏ dưới ô thả hóa đơn.' : ''), !moi.some(h => !h.tong) && !daLap);
   }
   function lapTuHoaDon(nhom) {
     if (d.hdDv && cungDv(d.hdDv, dvCua(nhom[0]))) return themVaoPhieu(nhom);
@@ -543,6 +545,7 @@
     if (m && hd0.stk && soChu(m.soTK) && soChu(m.soTK) !== soChu(hd0.stk)) canhBao.push(`⚠ Số tài khoản trên hóa đơn (${esc(hd0.stk)}) <b>khác</b> mẫu (${esc(m.soTK)}) — kiểm tra lại.`);
     if (!m) canhBao.push('Chưa có mẫu cho đơn vị này — đã điền theo hóa đơn. Kiểm tra lý do + <b>ngân hàng</b>, rồi bấm "Lưu làm mẫu" để lần sau tự nhận.');
     if (nhom.some(h => !h.tong)) canhBao.push('⚠ Có hóa đơn không đọc được tổng tiền — nhập tay.');
+    if (hdTrung(d, chiMucHd()).length) canhBao.push('⚠ Có hóa đơn <b>đã làm đề nghị thanh toán trước đây</b> — xem khung đỏ dưới ô thả hóa đơn.');
     msg($('lpMsg'), `Đã điền từ ${nhom.length} hóa đơn của <b>${esc(hd0.ban || '?')}</b>${m ? ` (mẫu <b>${esc(m.ten)}</b>)` : ''}: ${nhom.map(h => `HĐ ${esc(h.so || '?')} ngày ${esc(isoToVN(h.ngay))} = ${vnd(h.tong)}`).join('; ')}.${canhBao.length ? '<br>' + canhBao.join('<br>') : ''}`, !canhBao.some(t => t.startsWith('⚠')));
   }
   function renderHdHang() {
@@ -572,6 +575,61 @@
   ['dragleave', 'drop'].forEach(ev => hdZone.addEventListener(ev, e => { e.preventDefault(); hdZone.classList.remove('drag'); }));
   hdZone.addEventListener('drop', e => { if (e.dataTransfer.files.length) napHoaDon([...e.dataTransfer.files]); });
 
+  // ------------------------------------------------------------ cảnh báo HĐ đã làm đề nghị thanh toán trước đây (tránh chi 2 lần)
+  // 1 HĐ = số HĐ (bỏ số 0 đầu) + ký hiệu (vd 1C26TAB; năm = 2 số sau chữ C/K) hoặc năm của ngày HĐ.
+  // Trùng khi cùng số, không vênh ký hiệu/năm, và cùng đơn vị bán (mẫu/MST/STK/tên) — hoặc cùng ký hiệu + cùng số tiền.
+  // Số HĐ lấy từ d.hdDa (HĐ thả vào) và cột Chứng từ ("HĐ: 123", "HĐ:0456, HĐ:789"…) nên phiếu gõ tay cũng được kiểm.
+  const namHd = (ky, ngay) => { const m = /^\d[CK](\d{2})/i.exec(ky || ''); return m ? 2000 + Number(m[1]) : (/^\d{4}-/.test(ngay || '') ? Number(ngay.slice(0, 4)) : 0); };
+  function soHdCua(p) {
+    const ky = {};
+    (p.hdDa || []).forEach(k => { k = String(k); const i = k.lastIndexOf('#'), n = Number(k.slice(i + 1)); if (n) ky[n] = k.slice(0, i); });
+    const r = new Map();
+    (p.items || []).forEach(it => {
+      const ct = String(it.ct || '');
+      if (!/H[ĐD]|^\s*\d/i.test(ct)) return;
+      const so = (ct.replace(/\d{1,2}\/\d{1,2}(\/\d{2,4})?/g, ' ').match(/\d+/g) || []).map(Number).filter(Boolean);
+      so.forEach(n => { if (!r.has(n)) r.set(n, { so: n, ky: ky[n] || '', nam: namHd(ky[n], it.ngay), tien: so.length === 1 ? Number(it.tien) || 0 : 0, lan: 1 }); else r.get(n).lan++; });
+    });
+    Object.keys(ky).forEach(k => { const n = Number(k); if (!r.has(n)) r.set(n, { so: n, ky: ky[n], nam: namHd(ky[n], ''), tien: 0, lan: 1 }); });
+    return [...r.values()];
+  }
+  const dvPhieu = p => [{ mauId: p.mauId || '', mst: soChu(p.mst), stk: soChu(p.soTK), ten: tenGon(p.tenTK) },
+    { mauId: '', mst: '', stk: '', ten: tenGon(p.mauTen) }, ...(p.hdDv ? [p.hdDv] : [])];
+  function chiMucHd() { // số HĐ -> [{p, r}] của mọi phiếu đã lưu
+    const m = new Map();
+    db.phieu.forEach(p => soHdCua(p).forEach(r => { if (!m.has(r.so)) m.set(r.so, []); m.get(r.so).push({ p, r }); }));
+    return m;
+  }
+  function hdTrung(x, idx) { // [{so, ky, p}] — HĐ của phiếu x đã nằm trong phiếu khác
+    const out = [], dvX = dvPhieu(x), cungDvP = new Map();
+    soHdCua(x).forEach(a => (idx.get(a.so) || []).forEach(({ p, r: b }) => {
+      if (p === x || (x.id && p.id === x.id)) return;
+      if (a.ky && b.ky && a.ky.toUpperCase() !== b.ky.toUpperCase()) return;
+      if (a.nam && b.nam && a.nam !== b.nam) return;
+      if (!cungDvP.has(p.id)) cungDvP.set(p.id, dvPhieu(p).some(u => dvX.some(v => cungDv(u, v))));
+      const cungKyTien = a.ky && b.ky && a.tien && a.tien === b.tien;
+      if (cungDvP.get(p.id) || cungKyTien) out.push({ so: a.so, ky: a.ky || b.ky, p });
+    }));
+    return out;
+  }
+  function renderTrung() {
+    const box = $('trungBox'); if (!box) return;
+    const tr = hdTrung(d, chiMucHd()), hai = soHdCua(d).filter(r => r.lan > 1);
+    if (!tr.length && !hai.length) { box.innerHTML = ''; return; }
+    const theoSo = new Map(); tr.forEach(t => { if (!theoSo.has(t.so)) theoSo.set(t.so, []); theoSo.get(t.so).push(t); });
+    const dong = [...theoSo.values()].map(ds => {
+      ds.sort((a, b) => (a.p.ngayLap || '').localeCompare(b.p.ngayLap || ''));
+      return `<li>HĐ <b>${ds[0].so}</b>${ds[0].ky ? ' (' + esc(ds[0].ky) + ')' : ''} đã lập đề nghị <b>${ds.length} lần</b> trước đây — lần này là <b>lần thứ ${ds.length + 1}</b>:
+        ${ds.map(t => `<span class="cu">phiếu ngày ${esc(isoToVN(t.p.ngayLap))} · ${esc(clean(t.p.mauTen || t.p.tenTK).slice(0, 50))} · ${vnd(t.p.tong)}đ · ${t.p.daChi ? `<span class="da">đã chi ${esc(isoToVN(t.p.daChi))}</span>` : '<span class="chua">chưa chi</span>'}</span>`).join('')}
+        <a data-xemhd="${ds[0].so}">Xem trong "Phiếu đã lập"</a></li>`;
+    }).concat(hai.map(r => `<li>HĐ <b>${r.so}</b> nhập <b>${r.lan} lần</b> ngay trong phiếu này.</li>`));
+    box.innerHTML = `<div class="trung"><b>⚠ Cảnh báo: ${tr.length ? 'hóa đơn đã làm đề nghị thanh toán rồi' : 'hóa đơn bị nhập trùng'}</b> — kiểm tra kẻo thanh toán 2 lần. Nếu đúng là trùng, xóa dòng đó khỏi phiếu.<ul>${dong.join('')}</ul></div>`;
+  }
+  $('trungBox').addEventListener('click', e => {
+    const a = e.target.closest('[data-xemhd]'); if (!a) return;
+    $('pSearch').value = a.dataset.xemhd; pLoc = ''; location.hash = '#da-lap'; renderPhieu();
+  });
+
   // ------------------------------------------------------------ lưu phiếu / mẫu, in, Excel
   function kiemTra() {
     const loi = [];
@@ -579,6 +637,8 @@
     if (!clean(d.nguoi)) loi.push('chưa có tên người đề nghị');
     if (!clean(d.lyDo)) loi.push('chưa có lý do thanh toán');
     if (d.ht === 'ck' && (!clean(d.tenTK) || !clean(d.soTK))) loi.push('chuyển khoản nhưng thiếu tên/số tài khoản');
+    const tr = [...new Set(hdTrung(d, chiMucHd()).map(t => t.so))];
+    if (tr.length) loi.push(`có hóa đơn ĐÃ LẬP ĐỀ NGHỊ THANH TOÁN trước đây (HĐ ${tr.join(', ')}) — coi chừng thanh toán 2 lần`);
     return loi;
   }
   function luuPhieu() {
@@ -786,18 +846,27 @@
   function renderPhieu() {
     const q = $('pSearch').value.trim().toLowerCase();
     const timDuoc = db.phieu.filter(p => !q || [p.mauTen, p.lyDo, p.tenTK, p.nguoi, ...(p.items || []).map(it => it.ct)].join(' ').toLowerCase().includes(q));
-    const list = timDuoc.filter(p => !pLoc || (pLoc === 'da' ? !!p.daChi : !p.daChi))
+    const idx = chiMucHd(), trung = new Map(); // phiếu -> các HĐ trùng với phiếu khác
+    db.phieu.forEach(p => { const t = hdTrung(p, idx); if (t.length) trung.set(p.id, t); });
+    const list = timDuoc.filter(p => !pLoc || (pLoc === 'trung' ? trung.has(p.id) : pLoc === 'da' ? !!p.daChi : !p.daChi))
       .sort((a, b) => (b.ngayLap || '').localeCompare(a.ngayLap || '') || (b.sua || '').localeCompare(a.sua || ''));
     const chua = db.phieu.filter(p => !p.daChi), tienChua = chua.reduce((s, p) => s + (p.tong || 0), 0);
     document.querySelectorAll('#pLoc [data-loc]').forEach(b => b.classList.toggle('on', b.dataset.loc === pLoc));
     $('pLocChua').textContent = chua.length ? `(${chua.length})` : '';
-    $('pCount').innerHTML = `${db.phieu.length} phiếu · <b class="chua-chi">chưa chi ${chua.length} phiếu = ${vnd(tienChua)}đ</b> · đang hiện ${list.length} (${vnd(list.reduce((s, p) => s + (p.tong || 0), 0))}đ)`;
-    $('phieuBody').innerHTML = list.map(p => `<tr class="${p.daChi ? 'da-chi' : ''}">
+    $('pLocTrung').textContent = trung.size ? `(${trung.size})` : '';
+    $('pLocTrungBtn').classList.toggle('co', !!trung.size);
+    const tagTrung = p => {
+      const t = trung.get(p.id); if (!t) return '';
+      const tip = t.map(x => `HĐ ${x.so} cũng có trong phiếu ngày ${isoToVN(x.p.ngayLap)} (${vnd(x.p.tong)}đ${x.p.daChi ? ', đã chi' : ''})`).join('\n');
+      return `<span class="trung-tag" title="${esc(tip)}">⚠ Trùng HĐ ${esc([...new Set(t.map(x => x.so))].join(', '))}</span>`;
+    };
+    $('pCount').innerHTML = `${db.phieu.length} phiếu · <b class="chua-chi">chưa chi ${chua.length} phiếu = ${vnd(tienChua)}đ</b>${trung.size ? ` · <b class="trung-dem">${trung.size} phiếu trùng HĐ</b>` : ''} · đang hiện ${list.length} (${vnd(list.reduce((s, p) => s + (p.tong || 0), 0))}đ)`;
+    $('phieuBody').innerHTML = list.map(p => `<tr class="${p.daChi ? 'da-chi' : ''}${trung.has(p.id) ? ' co-trung' : ''}">
       <td class="chi"><label title="${p.daChi ? 'Bỏ tick = chưa chi' : 'Tick khi đã chi tiền'}"><input type="checkbox" data-chi="${p.id}"${p.daChi ? ' checked' : ''}></label>${p.daChi ? `<a data-ngaychi="${p.id}" title="Sửa ngày chi">${esc(isoToVN(p.daChi).slice(0, 5))}</a>` : ''}</td>
       <td>${esc(isoToVN(p.ngayLap))}</td><td class="name">${esc(p.mauTen)}</td><td class="wrap">${esc(p.lyDo)}</td><td class="wrap">${esc(p.tenTK)}</td>
-      <td class="wrap" style="min-width:120px">${esc((p.items || []).map(it => it.ct).filter(Boolean).join(', '))}</td><td class="r money">${vnd(p.tong)}</td>
+      <td class="wrap" style="min-width:120px">${esc((p.items || []).map(it => it.ct).filter(Boolean).join(', '))}${tagTrung(p)}</td><td class="r money">${vnd(p.tong)}</td>
       <td class="act"><button class="b sm" type="button" data-open="${p.id}" title="Mở để sửa / in lại">Mở</button> <button class="b sm" type="button" data-copy="${p.id}" title="Tạo phiếu mới giống phiếu này">Lập lại</button> <button class="b del sm" type="button" data-delp="${p.id}">Xóa</button></td></tr>`).join('')
-      || `<tr><td colspan="8" class="muted">${db.phieu.length ? (pLoc === 'chua' ? 'Không còn phiếu nào chưa chi.' : 'Không có phiếu nào khớp.') : 'Chưa có phiếu nào. Phiếu tự lưu khi bấm In / Xuất Excel / Lưu phiếu.'}</td></tr>`;
+      || `<tr><td colspan="8" class="muted">${db.phieu.length ? (pLoc === 'chua' ? 'Không còn phiếu nào chưa chi.' : pLoc === 'trung' ? 'Không có phiếu nào trùng hóa đơn.' : 'Không có phiếu nào khớp.') : 'Chưa có phiếu nào. Phiếu tự lưu khi bấm In / Xuất Excel / Lưu phiếu.'}</td></tr>`;
   }
   $('pSearch').addEventListener('input', renderPhieu);
   $('pLoc').addEventListener('click', e => {
@@ -808,7 +877,7 @@
   $('phieuBody').addEventListener('change', e => {
     const id = e.target.dataset.chi, p = id && db.phieu.find(x => x.id === id); if (!p) return;
     p.daChi = e.target.checked ? today() : ''; p.sua = nowIso();
-    touch(); renderPhieu();
+    touch(); renderPhieu(); renderTrung();
   });
   $('phieuBody').addEventListener('click', e => {
     const a = e.target.closest('[data-ngaychi]');

@@ -133,6 +133,18 @@
   .tk table.dt td.chi a { display: block; font-size: 11px; color: #059669; cursor: pointer; margin-top: 2px; }
   .tk table.dt tr.da-chi td { background: #f0fdf4; color: #6b7280; }
   .tk table.dt tr.da-chi td.money { color: #059669; }
+  .tk .trung { margin-top: 10px; padding: 10px 12px; border: 1px solid #fca5a5; border-left: 4px solid #dc2626; border-radius: 8px; background: #fef2f2; color: #7f1d1d; font-size: 13px; }
+  .tk .trung ul { margin: 6px 0 0; padding-left: 18px; }
+  .tk .trung li { margin: 4px 0; }
+  .tk .trung .cu { display: block; font-size: 12px; color: #374151; }
+  .tk .trung .cu::before { content: '↳ '; color: #9ca3af; }
+  .tk .trung .da { color: #059669; font-weight: 600; }
+  .tk .trung .chua { color: #b45309; font-weight: 600; }
+  .tk .trung a { font-size: 12px; color: #1a56db; cursor: pointer; text-decoration: underline; }
+  .tk .trung-tag { display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 999px; background: #fee2e2; color: #b91c1c; font-size: 11px; font-weight: 600; white-space: nowrap; cursor: help; }
+  .tk .trung-dem { color: #b91c1c; }
+  .tk .seg button.co:not(.on) { color: #b91c1c; font-weight: 600; }
+  .tk table.dt tr.co-trung td:first-child { box-shadow: inset 3px 0 0 #dc2626; }
   .tk table.dt td.act { white-space: nowrap; text-align: right; }
   .tk .edit-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; padding: 12px; background: #f9fafb; border-radius: 8px; margin-bottom: 14px; }
   .tk .edit-grid label { display: flex; flex-direction: column; gap: 4px; font-size: 11px; color: #6b7280; }
@@ -289,6 +301,7 @@
                 </div>
                 <input type="file" id="hdFile" accept=".pdf,.xml" multiple hidden>
                 <div id="hdHang" class="tk-row" style="margin-top:6px"></div>
+                <div id="trungBox"></div>
                 <div class="hint" id="mauEmpty" hidden>Chưa có mẫu nào — vào tab <a href="#nap-mau">Nạp file mẫu Excel</a> để nạp file "BM 01_ĐN thanh toán", hoặc điền tay rồi bấm "Lưu làm mẫu".</div>
 
                 <div class="sec">② Người đề nghị</div>
@@ -426,7 +439,7 @@
           <!-- ====================== ĐÃ LẬP ====================== -->
           <div data-pane="da-lap" class="tk-card-body" hidden>
             <div class="tk-row" style="margin-bottom:10px"><div class="tk-search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/></svg><input id="pSearch" placeholder="Tìm lý do, đơn vị, số HĐ…"></div>
-              <div class="seg" id="pLoc"><button type="button" data-loc="">Tất cả</button><button type="button" data-loc="chua">Chưa chi <span id="pLocChua"></span></button><button type="button" data-loc="da">Đã chi</button></div>
+              <div class="seg" id="pLoc"><button type="button" data-loc="">Tất cả</button><button type="button" data-loc="chua">Chưa chi <span id="pLocChua"></span></button><button type="button" data-loc="da">Đã chi</button><button type="button" data-loc="trung" id="pLocTrungBtn" title="Phiếu có hóa đơn đã nằm trong phiếu đề nghị khác">Trùng HĐ <span id="pLocTrung"></span></button></div>
               <span class="muted" id="pCount"></span></div>
             <div class="tw"><table class="dt"><thead><tr><th class="chi" title="Tick khi phiếu đã được chi tiền">Đã chi</th><th>Ngày lập</th><th>Mẫu</th><th>Lý do thanh toán</th><th>Đơn vị nhận tiền</th><th>Chứng từ</th><th class="r">Tổng tiền</th><th></th></tr></thead><tbody id="phieuBody"></tbody></table></div>
           </div>
@@ -454,6 +467,6 @@
 <div id="printArea"></div>
 <script src="../assets/flows.js?v=20261113c"></script>
 <script src="../assets/layout.js?v=20261010a"></script>
-<script src="app.js?v=20261119b"></script>
+<script src="app.js?v=20261202a"></script>
 </body>
 </html>
