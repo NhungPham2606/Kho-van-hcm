@@ -71,7 +71,7 @@
       const link = `<a href="${run.html_url}" target="_blank" rel="noopener">xem chi tiết ↗</a>`;
       if (run.status !== 'completed') { setStatus(statusEl, `${prefix} ⏳ Hệ thống đang tính lại… (${link})`, 'good'); continue; }
       if (run.conclusion === 'success') {
-        setStatus(statusEl, `${prefix} ✅ Đã tính lại xong — xem ở mục <a href="#ket-qua">Kết quả tính</a>. Mail tự gửi theo lịch. (${link})`, 'good');
+        setStatus(statusEl, `${prefix} ✅ Đã tính lại xong — xem ở mục <a href="#ket-qua">Kết quả tính</a>. ${prefix.includes('tải lên') ? 'Nếu là file tháng đang chạy và có số liệu mới, mail hằng ngày đã được gửi luôn' : 'Không gửi mail'}. (${link})`, 'good');
         if (onDone) onDone(true);
       } else {
         setStatus(statusEl, `${prefix} ❌ Tính lại bị lỗi — ${link}`, 'bad');
