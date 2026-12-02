@@ -430,12 +430,42 @@
     }));
     return doi;
   }
+  // "Tám trăm bảy mươi chín nghìn đồng" -> 879000 (dòng "Số tiền viết bằng chữ" — mẫu HĐ nào cũng có, nên dùng làm tổng tiền chuẩn)
+  const CHU_SO = { 'không': 0, 'một': 1, 'mốt': 1, 'hai': 2, 'ba': 3, 'bốn': 4, 'tư': 4, 'năm': 5, 'lăm': 5, 'sáu': 6, 'bảy': 7, 'tám': 8, 'chín': 9 };
+  function chuSo(s) {
+    let tong = 0, cur = 0, cho = 0;
+    for (const t of String(s).toLowerCase().split(/[^a-zà-ỹđ]+/).filter(Boolean)) {
+      if (t in CHU_SO) cho = CHU_SO[t];
+      else if (t === 'mười') { cur += 10; cho = 0; }
+      else if (t === 'mươi') { cur += (cho || 1) * 10; cho = 0; }
+      else if (t === 'trăm') { cur += cho * 100; cho = 0; }
+      else if (t === 'nghìn' || t === 'ngàn') { tong += (cur + cho) * 1e3; cur = cho = 0; }
+      else if (t === 'triệu') { tong += (cur + cho) * 1e6; cur = cho = 0; }
+      else if (t === 'tỷ' || t === 'tỉ') { tong = (tong + cur + cho) * 1e9; cur = cho = 0; }
+    }
+    return tong + cur + cho;
+  }
+  function tienBangChu(all) {
+    const txt = all.normalize('NFC').toLowerCase(), nhan = txt.search(/bằng chữ|in words/);
+    const re = /(?<![a-zà-ỹđ])((?:(?:không|một|mốt|hai|ba|bốn|tư|năm|lăm|sáu|bảy|tám|chín|mười|mươi|trăm|nghìn|ngàn|triệu|tỷ|tỉ|lẻ|linh)[\s,]+){2,})đồng/g;
+    let m, tot = null;
+    while ((m = re.exec(txt))) { const v = chuSo(m[1]); if (v > 0 && (!tot || (nhan >= 0 ? Math.abs(m.index - nhan) < Math.abs(tot.i - nhan) : v > tot.v))) tot = { v, i: m.index }; }
+    return tot ? tot.v : 0;
+  }
+  const sachNh = s => clean(String(s || '').replace(/^[-–,:\s]*(tại\s*)?/i, '').replace(/^(Tên\s*)?ngân hàng\s*(\([^)]*\))?\s*:\s*/i, '')
+    .replace(/\(\s*(Bank( name)?|Bank account|At bank)\s*\)\s*:?/gi, '').replace(/^[:\s\-–]+|[:\s\-–]+$/g, ''));
   function docHdPdf(lines) {
+    lines = lines.map(l => l.normalize('NFC'));
     const hd = {}, all = lines.join('\n');
     let m;
-    if ((m = all.match(/Ký hiệu\s*(?:\(Serial\))?\s*:\s*([0-9A-Z]{5,9})/i))) hd.kyHieu = m[1];
-    for (const l of lines) if ((m = l.match(/^Số\s*(?:\(No\.?\))?\s*:\s*(\d{1,10})\b/i))) { hd.so = m[1]; break; }
-    if ((m = all.match(/Ngày\s*(?:\(Date\))?\s*(\d{1,2})\s*tháng\s*(?:\(month\))?\s*(\d{1,2})\s*năm\s*(?:\(year\))?\s*(\d{4})/i))) hd.ngay = `${m[3]}-${pad2(+m[2])}-${pad2(+m[1])}`;
+    if ((m = all.match(/Ký hiệu\s*(?:\([^)]*\))?\s*:\s*([0-9A-Z]{5,9})\b/i))) hd.kyHieu = m[1].toUpperCase();
+    // "Số (No.): 2114", "… Số: 00002001", hoặc "Số (No.):" rồi số ở dòng dưới (Viettel). "Số" viết hoa để không lẫn "Mã số".
+    for (let i = 0; i < lines.length && !hd.so; i++) {
+      if ((m = lines[i].match(/(?:^|[\s)])Số\s*(?:\([^)]{0,20}\))?\s*:\s*(\d{1,10})\b/))) hd.so = m[1];
+      else if (/(?:^|[\s)])Số\s*(?:\([^)]{0,20}\))?\s*:\s*$/.test(lines[i]) && /^\d{1,10}$/.test(lines[i + 1] || '')) hd.so = lines[i + 1];
+    }
+    if (hd.so && !Number(hd.so)) { hd.chuaSo = true; delete hd.so; } // "00000000" = HĐ chưa cấp số
+    if ((m = all.match(/Ngày\s*(?:\([^)]*\))?\s*(\d{1,2})\s*tháng\s*(?:\([^)]*\))?\s*(\d{1,2})\s*năm\s*(?:\([^)]*\))?\s*(\d{4})/i))) hd.ngay = `${m[3]}-${pad2(+m[2])}-${pad2(+m[1])}`;
     let iBan = lines.findIndex(l => NHAN_BAN.test(l));
     const iMua = lines.findIndex(l => /(người mua|Tên đơn vị\s*:|Đơn vị mua)/i.test(l));
     if (iBan >= 0) hd.ban = boNhan(lines[iBan]);
@@ -450,25 +480,46 @@
     if (iBan >= 0) {
       const vung = lines.slice(iBan + 1, iMua > iBan ? iMua : iBan + 8);
       for (const l of vung) {
-        if (!hd.mst && (m = l.match(/Mã số thuế[^:]*:\s*([\d\s-]{10,20})/i))) hd.mst = m[1].replace(/\s/g, '');
-        if (!hd.stk && (m = l.match(/Số tài khoản[^:]*:\s*([\d\s.-]{5,30})(.*)$/i))) { hd.stk = clean(m[1]).replace(/[\s.]/g, ''); const nh = clean(m[2]).replace(/^[-–,\s]*(tại\s*)?/i, ''); if (nh) hd.nh = nh; }
-        if (!hd.nh && (m = l.match(/(?:Tại\s*)?Ngân hàng[^:]*:\s*(.+)$/i))) hd.nh = clean(m[1]);
+        if (!hd.mst && (m = l.match(/(?:Mã số thuế|MST)[^:]*:\s*([\d\s-]{10,20})/i))) hd.mst = m[1].replace(/\s/g, '');
+        // "Số tài khoản: 123 - Ngân hàng X", "Tài khoản (A/C number): 123 Ngân hàng X", "STK (Account No.): 123"
+        if (!hd.stk && (m = l.match(/(?:Số tài khoản|Tài khoản|\bSTK)\s*(?:\([^)]*\))?\s*:\s*(\d[\d\s.-]{4,29})(.*)$/i))) {
+          hd.stk = m[1].replace(/\D/g, ''); const nh = sachNh(m[2]); if (nh) hd.nh = nh;
+        }
+        if (!hd.nh && (m = l.match(/(?:Tại\s*)?(?:Tên\s*)?Ngân hàng\s*(?:\([^)]*\))?\s*:\s*(.+)$/i))) { const nh = sachNh(m[1]); if (nh) hd.nh = nh; }
       }
     }
-    if ((m = all.match(/Tổng (?:cộng )?tiền thanh toán[^:\d]*:?\s*([\d.,]+)/i))) hd.tong = tienHD(m[1]);
-    // tên hàng hóa: các dòng giữa tiêu đề bảng và "Cộng tiền hàng"
-    const i0 = lines.findIndex(l => /Tên hàng hóa/i.test(l)), i1 = lines.findIndex((l, i) => i > i0 && /Cộng tiền hàng|Tổng tiền thanh toán/i.test(l));
+    // tổng tiền: ưu tiên số tiền bằng chữ; không có thì lấy số sau / sát dòng "Tổng cộng tiền thanh toán"
+    hd.tong = tienBangChu(all);
+    if (!hd.tong && (m = all.match(/(?:Tổng (?:cộng )?|Cộng )tiền thanh toán[^:\d\n]*:?[ \t]*([\d.,]+)/i))) hd.tong = tienHD(m[1]);
+    if (!hd.tong) {
+      const iT = lines.findIndex(l => /Tổng (cộng )?tiền thanh toán/i.test(l));
+      for (const j of [iT - 1, iT + 1]) if (iT >= 0 && /^[\d.,]+$/.test(lines[j] || '') && tienHD(lines[j]) > 0) { hd.tong = tienHD(lines[j]); break; }
+    }
+    // tên hàng hóa: các dòng giữa tiêu đề bảng và dòng cộng tiền (bỏ dòng nhãn tiếng Anh, dòng số cột, mã hàng, ĐVT, SL)
+    const i0 = lines.findIndex(l => /Tên hàng/i.test(l));
+    const i1 = lines.findIndex((l, i) => i > i0 && /Cộng tiền hàng|Tổng (cộng )?tiền thanh toán|Thành tiền trước thuế|^Tổng cộng/i.test(l));
+    const DVT = /^(cái|bộ|gói|chiếc|hộp|lần|tháng|kg|chuyến|lít|thùng|ngày|đêm|phòng|người|cuộn|m|m2|m3|mét|tấm|ram|xe|lô|kiện|chai|bình|can|túi|đôi|quý|suất|vé|ca|giờ|km|tờ|quyển|cây|lọ|bao|đơn vị|dịch vụ|gói dv)$/i;
     if (i0 >= 0) {
       const ten = [];
       lines.slice(i0 + 1, i1 > i0 ? i1 : i0 + 12).forEach(l => {
-        if (/^[\d\s=x]+$/i.test(l) || l.split(' ').length < 2 && !/[a-zà-ỹ]{3,}/i.test(l)) return;
+        if (/^[\d\s=x()+*\/.,-]+$/i.test(l) || l.split(' ').length < 2 && !/[a-zà-ỹ]{2,}/i.test(l)) return;
+        if (/\((No\.?|Description|Unit|Amount|Quantity|Name of|item code|Total|VAT)\b/i.test(l)) return;
+        if (/(vị tính|Số lượng|Đơn giá|Thuế suất|tính lượng|sau thuế|Tiền thuế|^STT\b|Mã hàng|GTGT\s+GTGT)/i.test(l)) return;
         if (/MISA|MeInvoice|Phát hành|Cổ phần/i.test(l) && l.length < 25) return;
         let w = l.split(' ');
-        const iSo = w.findIndex((t, j) => j > 0 && /^\d{1,3}([.,]\d{3})+$|^\d+,\d+$/.test(t));
-        if (iSo > 0) { w = w.slice(0, iSo); if (/^\d+$/.test(w[0])) w.shift(); w.pop(); } else if (/^\d+$/.test(w[0]) && w.length > 1) w.shift();
+        const iSo = w.findIndex((t, j) => j > 0 && /^\d{1,3}([.,]\d{3})+(,\d+)?$|^\d+,\d+$/.test(t));
+        if (iSo > 0) {
+          w = w.slice(0, iSo);
+          if (/^\d+$/.test(w[0])) w.shift();                         // STT
+          if (/^\d{5,}$/.test(w[0] || '')) w.shift();               // mã hàng
+          if (/^[\d.,]+$/.test(w[w.length - 1] || '')) w.pop();     // số lượng
+          if (DVT.test(w[w.length - 1] || '')) w.pop();             // đơn vị tính
+        } else if (/^\d+$/.test(w[0]) && w.length > 1) w.shift();
         if (w.length) ten.push(w.join(' '));
       });
-      hd.hang = clean(ten.join(' '));
+      let h = clean(ten.join(' '));
+      if (h.length > 120) h = h.slice(0, 120).replace(/\s+\S*$/, '') + '…';
+      hd.hang = h;
     }
     return hd;
   }
@@ -489,7 +540,12 @@
     if (/\.xml$/i.test(ten)) hd = docHdXml(await file.text());
     else if (/\.pdf$/i.test(ten)) hd = docHdPdf(await pdfLines(await file.arrayBuffer()));
     else throw new Error('chỉ đọc được PDF hoặc XML');
-    if (!hd.so && (/_(\d{3,10})\.(pdf|xml)$/i.exec(ten))) hd.so = /_(\d{3,10})\.(pdf|xml)$/i.exec(ten)[1];
+    // tên file thường có ký hiệu + số: "C26MRT2418030.pdf", "1C26TAB_00000002.pdf", "2026_1130_1C26TBC_2114_0312494731.pdf"
+    // (số 10 chữ số cuối tên file là MST, không phải số HĐ)
+    const fk = /(\d?[CK]\d{2}[A-Z]{2,4})[_-]?(\d{1,8})(?=[_.\-]|$)/i.exec(ten.replace(/\.(pdf|xml)$/i, ''));
+    if (!hd.so && !hd.chuaSo && fk && Number(fk[2])) hd.so = fk[2];
+    if (!hd.kyHieu && fk) hd.kyHieu = fk[1].toUpperCase();
+    if (!hd.so && !hd.chuaSo && (/_(\d{3,8})\.(pdf|xml)$/i.exec(ten))) hd.so = /_(\d{3,8})\.(pdf|xml)$/i.exec(ten)[1];
     if (CPC1_MST.includes(soChu(hd.mst).slice(0, 10))) hd.mst = '';
     hd.file = ten;
     return hd;
@@ -501,6 +557,12 @@
     return db.mau.find(m => mst && soChu(m.mst) === mst)
       || db.mau.find(m => stk.length >= 6 && soChu(m.soTK) === stk)
       || db.mau.find(m => ten.length >= 6 && tenGon(m.tenTK) && (tenGon(m.tenTK) === ten || tenGon(m.tenTK).includes(ten) || ten.includes(tenGon(m.tenTK))));
+  }
+  function tkCu(hd) { // tài khoản đã dùng ở phiếu gần nhất của cùng đơn vị bán (MST / tên)
+    const mst = soChu(hd.mst), ten = tenGon(hd.ban);
+    const p = db.phieu.slice().sort((a, b) => (b.sua || '').localeCompare(a.sua || ''))
+      .find(p => clean(p.soTK) && ((mst && soChu(p.mst) === mst) || (ten.length >= 6 && (tenGon(p.mauTen) === ten || tenGon(p.tenTK) === ten))));
+    return p ? { tenTK: p.tenTK, soTK: p.soTK, nh: p.nh, ngay: p.ngayLap } : null;
   }
   let hdHang = []; // các nhóm hóa đơn (theo đơn vị bán) chưa lập phiếu
   // nhận diện đơn vị bán: mẫu khớp / MST / STK / tên — 1 trong các khóa trùng là cùng đơn vị
@@ -539,12 +601,19 @@
     if (m) d.lyDo = doiKy(m.lyDo || '', ky);
     else Object.assign(d, { mauId: '', mauTen: hd0.ban, ht: 'ck', tenTK: hd0.ban || '', soTK: hd0.stk || '', nh: hd0.nh || '',
       lyDo: `Thanh toán ${(nhom.length > 1 ? boBienSo(hd0.hang) : hd0.hang) || 'tiền hàng/dịch vụ'}_CN.HCM` });
+    // HĐ không in số TK người bán -> lấy tài khoản đã dùng cho đơn vị này ở phiếu trước (cùng MST / tên)
+    const cu = !m && !hd0.stk ? tkCu(hd0) : null;
+    if (cu) Object.assign(d, { tenTK: cu.tenTK || d.tenTK, soTK: cu.soTK, nh: cu.nh || d.nh });
     if (m && hd0.mst && !m.mst) { m.mst = hd0.mst; m.sua = nowIso(); touch(); }
     saveDraft(); renderForm();
     const canhBao = [];
     if (m && hd0.stk && soChu(m.soTK) && soChu(m.soTK) !== soChu(hd0.stk)) canhBao.push(`⚠ Số tài khoản trên hóa đơn (${esc(hd0.stk)}) <b>khác</b> mẫu (${esc(m.soTK)}) — kiểm tra lại.`);
     if (!m) canhBao.push('Chưa có mẫu cho đơn vị này — đã điền theo hóa đơn. Kiểm tra lý do + <b>ngân hàng</b>, rồi bấm "Lưu làm mẫu" để lần sau tự nhận.');
     if (nhom.some(h => !h.tong)) canhBao.push('⚠ Có hóa đơn không đọc được tổng tiền — nhập tay.');
+    if (nhom.some(h => h.chuaSo)) canhBao.push('⚠ Hóa đơn ghi số 00000000 (chưa được cấp số / bản nháp) — xin bên bán hóa đơn chính thức rồi điền số HĐ.');
+    else if (nhom.some(h => !h.so)) canhBao.push('⚠ Không đọc được số hóa đơn — nhập tay ở cột Hóa đơn/Chứng từ.');
+    if (cu) canhBao.push(`Hóa đơn không ghi số tài khoản — đã lấy tài khoản dùng ở phiếu trước ngày ${esc(isoToVN(cu.ngay))}: <b>${esc(cu.soTK)}</b>${cu.nh ? ' · ' + esc(cu.nh) : ''}. Kiểm tra lại.`);
+    else if (!m && !hd0.stk) canhBao.push('⚠ Hóa đơn <b>không ghi số tài khoản</b> người bán — nhập số TK + ngân hàng (hỏi bên bán); lần sau thả HĐ của đơn vị này sẽ tự điền.');
     if (hdTrung(d, chiMucHd()).length) canhBao.push('⚠ Có hóa đơn <b>đã làm đề nghị thanh toán trước đây</b> — xem khung đỏ dưới ô thả hóa đơn.');
     msg($('lpMsg'), `Đã điền từ ${nhom.length} hóa đơn của <b>${esc(hd0.ban || '?')}</b>${m ? ` (mẫu <b>${esc(m.ten)}</b>)` : ''}: ${nhom.map(h => `HĐ ${esc(h.so || '?')} ngày ${esc(isoToVN(h.ngay))} = ${vnd(h.tong)}`).join('; ')}.${canhBao.length ? '<br>' + canhBao.join('<br>') : ''}`, !canhBao.some(t => t.startsWith('⚠')));
   }
