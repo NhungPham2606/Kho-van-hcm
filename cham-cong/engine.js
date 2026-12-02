@@ -380,6 +380,30 @@
     return n;
   };
 
+  // ------------------------------------------------------------ 2b'') nghỉ thai sản kéo dài sang tháng sau
+  // người có mã cuối tháng trước là TS và tháng này trống trơn (BCC không có công) -> TS mọi ngày;
+  // Chủ nhật chấm TS hay để trống theo đúng cách tháng trước của chính người đó.
+  CC.carryTS = (archive, sh) => {
+    const prev = CC.prevMain(archive, sh.ky), out = [];
+    if (!prev || sh.phu) return out;
+    sh.rows.forEach(r => {
+      if (r.t !== 'nv' || CC.isAuto(r) || r.d.some(v => v)) return;
+      const p = prev.rows.find(x => x.t === 'nv' && x.ma === r.ma); if (!p) return;
+      const last = [...p.d].reverse().find(v => v);
+      if (!last || !/^ts/.test(fold(last))) return;
+      const wdP = k => new Date(prev.nam, prev.thang - 1, k + 1).getDay();
+      const sunTS = p.d.some((v, k) => wdP(k) === 0 && /^ts/.test(fold(v)));
+      r.d = Array.from({ length: sh.n }, (_, k) => (!sunTS && new Date(sh.nam, sh.thang - 1, k + 1).getDay() === 0) ? '' : 'TS');
+      // dòng trong file gốc thiếu công thức cột TS -> thêm công thức chuẩn để cột TS đếm được
+      if (!(r.tail && r.tail[T.TS] && r.tail[T.TS].x !== undefined)) {
+        const t = stdTpl(T.TS, sh.n); let x = sh.fx.indexOf(t); if (x < 0) { x = sh.fx.length; sh.fx.push(t); }
+        r.tail = r.tail || []; r.tail[T.TS] = { x };
+      }
+      out.push({ ma: r.ma, ten: r.ten });
+    });
+    return out;
+  };
+
   // ------------------------------------------------------------ 2c) ngày lễ: L cho nhân viên chính thức, Ro cho thử việc
   // (như các tháng trước: thử việc = nhận việc chưa đủ tvThang tháng tính tới ngày lễ; chưa nhận việc -> để trống)
   CC.startDate = (row, sh) => {
@@ -525,6 +549,8 @@
     });
     bcc.nv.forEach(e => { delete e._dung; delete e._team; });
     bao.tuDong = CC.autoFill(sh);
+    bao.ts = CC.carryTS(archive, sh);
+    if (bao.ts.length) { const s = new Set(bao.ts.map(x => x.ma)); bao.thieu = bao.thieu.filter(x => !s.has(x.ma)); }
     sh.savedAt = new Date().toISOString();
     sh.bcc = { file: bcc.fileName, luc: sh.savedAt };
     return { sheet: sh, bao };

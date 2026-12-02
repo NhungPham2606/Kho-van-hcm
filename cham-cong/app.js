@@ -243,7 +243,7 @@
         <span class="muted">${esc(r.cv)} · ${bb ? esc(bb) : x.cu ? 'không ghi chú' : 'chưa rõ ngày nhận việc (làm từ đầu tháng)'}${x.cu ? ` · đã có ở ${esc(x.cu)} — kiểm tra phép tồn` : ''}</span></div>`;
     };
     $('bao').innerHTML = `
-      <div class="ok"><h4>✓ Đã điền ngày công: ${b.khop.length} người</h4>Khớp theo Mã NV giữa file BCC và danh sách tháng${b.capNhat ? '' : ' trước'}.${b.tuDong ? `<br>Tự động đủ công cho sếp: ${b.tuDong} ô.` : ''}</div>
+      <div class="ok"><h4>✓ Đã điền ngày công: ${b.khop.length} người</h4>Khớp theo Mã NV giữa file BCC và danh sách tháng${b.capNhat ? '' : ' trước'}.${b.ts && b.ts.length ? `<br>Tiếp tục nghỉ thai sản (chép TS từ tháng trước): ${b.ts.map(x => esc(x.ten)).join(', ')}.` : ''}${b.tuDong ? `<br>Tự động đủ công cho sếp: ${b.tuDong} ô.` : ''}</div>
       <div class="${b.moi.length ? 'warn' : 'ok'}"><h4>Người mới thêm vào: ${b.moi.length}</h4>${b.nhomMoi && b.nhomMoi.length ? `<div>Phòng ban mới → đã tạo nhóm: <b>${b.nhomMoi.map(esc).join(', ')}</b> <span class="muted">(sửa tên nhóm ở tab Danh sách NV)</span></div>` : ''}${b.moi.length ? b.moi.map(moiLine).join('') + '<div class="muted">Xếp sai nhóm thì chọn lại nhóm ngay ở trên (chọn "+ Nhóm mới…" để tạo bộ phận mới). Phép tồn = 0, Phép tháng = 0; sửa Chức vụ / ghi chú ở tab Danh sách NV.</div>' : 'Không có.'}</div>
       <div class="${b.thieu.length ? 'warn' : 'ok'}"><h4>Có trong bảng nhưng không có trong BCC: ${b.thieu.length}</h4>${b.thieu.length ? li(b.thieu, x => `${esc(x.ma)} — ${esc(x.ten)} <button class="b sm del" type="button" data-rmma="${esc(x.ma)}" style="padding:1px 8px;margin-left:6px">Xóa khỏi tháng này</button>`) + '<div class="muted">Đang để trống ngày công — chấm tay trên bảng hoặc xóa nếu đã nghỉ việc.</div>' : 'Không có.'}</div>
       <div class="${b.boQua.length ? 'warn' : 'ok'}"><h4>Trong BCC nhưng không có ngày công nào (bỏ qua): ${b.boQua.length}</h4>${b.boQua.length ? li(b.boQua, x => `${esc(x.ma)} — ${esc(x.ten)} <span class="muted">(${esc(x.pb)})</span>`) : 'Không có.'}</div>
@@ -284,6 +284,10 @@
     // sếp "tự động đủ công": ô trống được điền ngay khi mở tháng (cả tháng đã tạo từ trước)
     // đổi mã X/P.s -> C/P.s, X/P.c -> S/P.c (tháng mới, không đụng tháng cũ nạp từ file tổng trước T9/2026)
     // sheet thiếu cột ngày (vd T10 chép từ T9 chỉ có 30 cột) -> thêm cột ngày 31
+    // nghỉ thai sản kéo dài: chép TS sang các tháng đã tạo mà dòng còn trống (từ T10/2026, theo thứ tự tháng)
+    let tsMoi = 0;
+    CC.mainSheets(archive).filter(s => s.ky >= '2026-10').forEach(s => { if (CC.carryTS(archive, s).length) { touch(s.id); tsMoi++; } });
+    if (tsMoi) ev = CC.evaluator(archive);
     if (CC.fitDays(sh) | ((sh.ky >= '2026-09' && !sh.phu) && CC.normCodes(sh)) | CC.autoFill(sh)) { touch(sh.id); ev = CC.evaluator(archive); }
     const gv = $('fGroup').value, G = [...new Set(sh.rows.filter(r => r.t === 'team').map(r => r.text))];
     $('fGroup').innerHTML = '<option value="">Tất cả nhóm</option>' + G.map(g => `<option value="${esc(g)}">${esc(g)}</option>`).join('');
