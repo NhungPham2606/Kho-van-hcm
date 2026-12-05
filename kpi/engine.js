@@ -347,7 +347,7 @@
         num(inp.phep) ? `Nghỉ phép ${String(num(inp.phep)).replace('.', ',')} ngày${phepNgay ? ` (${phepNgay})` : ''} (${tPhep ? '-' + tPhep : 'không trừ'})` : '',
         tKhac ? `${norm(inp.lyDo) || 'Trừ khác'} (-${tKhac})` : norm(inp.lyDo), tv1 ? 'Thử việc tháng đầu – không tính thưởng' : '']
         .filter(Boolean).join('; ');
-      return Object.assign({}, e, { nop, ts: false, file: f ? f.fileName : '', ban, tFile, tPhep, tKhac, tMuon, muonLan, muonNgay, muonCT, tru, conLai, pct: conLai / 1000, loai, muc, thuong: muc, lyDo, phepNguon,
+      return Object.assign({}, e, { nop, ts: false, file: f ? f.fileName : '', fileLyDo: nop ? f.truLyDo || '' : '', tv1, ban, tFile, tPhep, tKhac, tMuon, muonLan, muonNgay, muonCT, tru, conLai, pct: conLai / 1000, loai, muc, thuong: muc, lyDo, phepNguon,
         phep: inp.phep || '', truKhac: inp.truKhac || '', lyDoKhac: inp.lyDo || '' });
     });
   }

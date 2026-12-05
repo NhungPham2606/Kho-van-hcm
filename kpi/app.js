@@ -520,51 +520,23 @@
     if (tab() === 'di-muon' && !startOpen) napMuon(e.dataTransfer.files); else importFiles(e.dataTransfer.files);
   });
 
-  // ------------------------------------------------------------ xuất Excel theo mẫu "VP.HCM"
-  $('tkExport').addEventListener('click', () => {
+  // ------------------------------------------------------------ xuất Excel theo mẫu "VP.HCM" (+ sheet Ký nhận) — trình bày ở xuat-excel.js
+  $('tkExport').addEventListener('click', async () => {
     if (!rows) return;
-    const k = cur(), y = +k.slice(0, 4), m = +k.slice(5), today = new Date();
-    const thin = { style: 'thin', color: { rgb: '000000' } }, B = { top: thin, bottom: thin, left: thin, right: thin };
-    const ctr = { horizontal: 'center', vertical: 'center', wrapText: true };
-    const hdr = ['STT', 'Mã NV', 'Họ và tên', 'Điểm đánh giá ban đầu', 'Điểm trừ', 'Tổng điểm\ncòn lại', 'Tổng chỉ tiêu đánh giá (%)', 'Xếp loại', 'Mức thưởng', 'Tổng thưởng', 'Ghi chú', 'KV', 'Lý do Điểm trừ'];
-    const aoa = [[null, null, 'Công ty Cổ Phần Dược Phẩm CPC1 Hà Nội'], [`DANH SÁCH XÉT THƯỞNG KPIs THÁNG ${m} NĂM ${y}`], ['Bộ phận: Kế toán - Kho vận CN Hồ Chí Minh'], hdr];
-    const kind = []; let stt = 0, g = null;
-    rows.forEach(r => {
-      if (r.group !== g) { g = r.group; aoa.push([g]); kind.push('g'); }
-      stt++;
-      aoa.push([stt, r.ma, r.ten, r.nop ? r.ban : null, r.tru || null, r.nop ? r.conLai : 0, r.nop ? r.pct : 0, r.loai, r.muc, r.thuong, r.loai === 'TV1' || r.loai === 'TV2' ? 'TV' : 'CT', r.kv, r.lyDo || null]);
-      kind.push('r');
-    });
-    aoa.push(['Tổng Cộng', null, null, null, null, null, null, null, null, rows.reduce((s, r) => s + r.thuong, 0)]); kind.push('t');
-    aoa.push([], [null, null, null, null, null, null, null, `TP.HCM, ngày ${pad2(today.getDate())} tháng ${pad2(today.getMonth() + 1)} năm ${today.getFullYear()}`],
-      ['Người lập biểu', null, 'Giám đốc chi nhánh', null, null, null, 'P.TCKT', null, null, null, 'Phòng TCHC'], [], [], [], ['Phạm Thị Nhung', null, 'Phương Thu']);
-    const ws = XLSX.utils.aoa_to_sheet(aoa);
-    const set = (r, c, s) => { const a = XLSX.utils.encode_cell({ r, c }); if (!ws[a]) ws[a] = { t: 's', v: '' }; ws[a].s = s; };
-    set(0, 2, { font: { bold: true, sz: 11 } });
-    for (let c = 0; c < 13; c++) { set(1, c, { font: { bold: true, sz: 14 }, alignment: ctr }); set(2, c, { font: { bold: true }, alignment: ctr }); set(3, c, { font: { bold: true }, alignment: ctr, border: B, fill: { patternType: 'solid', fgColor: { rgb: 'D9E1F2' } } }); }
-    const merges = [{ s: { r: 1, c: 0 }, e: { r: 1, c: 12 } }, { s: { r: 2, c: 0 }, e: { r: 2, c: 12 } }];
-    kind.forEach((kd, i) => {
-      const R = 4 + i;
-      for (let c = 0; c < 13; c++) {
-        const base = { border: B, alignment: { vertical: 'center', wrapText: c === 12, horizontal: [0, 1, 7, 10, 11].includes(c) ? 'center' : c >= 3 && c <= 9 ? 'right' : 'left' } };
-        if (kd === 'g') set(R, c, Object.assign({}, base, { font: { bold: true }, alignment: { vertical: 'center', horizontal: 'center' } }));
-        else if (kd === 't') set(R, c, Object.assign({}, base, { font: { bold: true } }));
-        else set(R, c, base);
-      }
-      if (kd === 'g') merges.push({ s: { r: R, c: 0 }, e: { r: R, c: 2 } }); // như mẫu: tên nhóm ở đầu dòng, gộp A:C
-      if (kd === 't') merges.push({ s: { r: R, c: 0 }, e: { r: R, c: 8 } });
-      if (kd === 'r') { [8, 9].forEach(c => { ws[XLSX.utils.encode_cell({ r: R, c })].z = '#,##0'; }); ws[XLSX.utils.encode_cell({ r: R, c: 6 })].z = '0.0%'; }
-      if (kd === 't') ws[XLSX.utils.encode_cell({ r: R, c: 9 })].z = '#,##0';
-    });
-    const sig = 4 + kind.length + 2;
-    [0, 2, 6, 10].forEach(c => set(sig, c, { font: { bold: true }, alignment: { horizontal: 'center' } }));
-    set(sig - 1, 7, { font: { italic: true }, alignment: { horizontal: 'center' } });
-    [0, 2].forEach(c => set(sig + 4, c, { font: { bold: true }, alignment: { horizontal: 'center' } }));
-    ws['!merges'] = merges;
-    ws['!cols'] = [6, 10, 26, 12, 9, 11, 13, 9, 12, 13, 8, 9, 36].map(w => ({ wch: w }));
-    ws['!rows'] = [{}, { hpt: 22 }, {}, { hpt: 42 }];
-    const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'VP.HCM');
-    XLSX.writeFile(wb, `00 TỔNG HỢP THƯỞNG KPIS VP.HCM ${m}.${y}.xlsx`);
+    const k = cur(), y = +k.slice(0, 4), m = +k.slice(5), btn = $('tkExport');
+    btn.disabled = true;
+    try {
+      if (!window.ExcelJS) await loadScript('https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js');
+      const hd = {}; (archive[k].roster || []).forEach(e => { hd[e.ma] = e.loai; });
+      const wb = window.KPI_XUAT.build(window.ExcelJS, { rows, ky: k, loaiHD: hd });
+      const buf = await wb.xlsx.writeBuffer();
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+      a.download = `00 TỔNG HỢP THƯỞNG KPIS VP.HCM ${m}.${y}.xlsx`;
+      document.body.appendChild(a); a.click();
+      setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 3000);
+    } catch (err) { msg($('tkMsg'), 'Không xuất được file Excel: ' + esc(err && err.message || err)); console.error(err); }
+    finally { btn.disabled = false; }
   });
 
   // ------------------------------------------------------------ xuất ảnh (bảng tổng hợp / dashboard)
