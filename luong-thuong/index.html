@@ -1,0 +1,259 @@
+<!doctype html>
+<html lang="vi" data-base="../">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lương Thưởng</title>
+<link rel="icon" href="../assets/logo.png?v=2" type="image/png">
+<link rel="stylesheet" href="../assets/theme.css?v=20261003a">
+<style>
+  /* Trang Lương Thưởng — cùng giao diện với Thưởng kho / Thưởng bốc hàng */
+  .content.tk-wide { max-width: none; padding: 16px 20px; }
+  .tk { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; font-size: 13px; color: #333; }
+  .tk .tk-card { background: #fff; border: 1px solid #e5e7eb; border-radius: 10px; margin-bottom: 16px; overflow: hidden; }
+  .tk .tk-card-body { padding: 16px; }
+  .tk .tk-card-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 14px 16px; border-bottom: 1px solid #f3f4f6; }
+  .tk .tk-card-head h3 { margin: 0; font-size: 14px; font-weight: 600; color: #1f2937; }
+  .tk .tk-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+  .tk .tk-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .tk .tk-lbl { font-size: 11px; color: #6b7280; margin-right: 4px; }
+  .tk .b { display: inline-flex; align-items: center; gap: 6px; font: inherit; font-size: 13px; font-weight: 500; padding: 7px 14px; border-radius: 6px; border: 1px solid #d1d5db; background: #fff; color: #374151; cursor: pointer; text-decoration: none; white-space: nowrap; transition: all .15s; line-height: 1.3; }
+  .tk .b:hover { background: #f9fafb; }
+  .tk .b:disabled { opacity: .55; cursor: not-allowed; }
+  .tk .b.pri { background: #1a56db; border-color: #1a56db; color: #fff; } .tk .b.pri:hover { background: #1343b0; }
+  .tk .b.ok { background: #0e9f6e; border-color: #0e9f6e; color: #fff; } .tk .b.ok:hover { background: #0b7a56; }
+  .tk .b.del { background: #fff; border-color: #fca5a5; color: #b91c1c; } .tk .b.del:hover { background: #fee2e2; }
+  .tk .b.sm { padding: 5px 10px; font-size: 12px; }
+  .tk .b.xs { padding: 2px 8px; font-size: 11px; }
+  .tk .b.on { background: #1a56db; border-color: #1a56db; color: #fff; }
+  .tk .tk-sync { font-size: 11px; color: #9ca3af; margin-top: 8px; }
+  .tk .tk-err { margin-top: 12px; padding: 10px 14px; background: #fee2e2; color: #991b1b; border-radius: 8px; font-size: 12px; line-height: 1.6; }
+  .tk .tk-okmsg { margin-top: 12px; padding: 10px 14px; background: #ecfdf5; color: #065f46; border-radius: 8px; font-size: 12px; line-height: 1.6; }
+  .tk .tk-info { margin-top: 12px; padding: 10px 14px; background: #eff6ff; color: #1e40af; border-radius: 8px; font-size: 12px; line-height: 1.6; }
+  .tk .gh-warn { padding: 10px 14px; background: #fffbeb; color: #92400e; border: 1px solid #fde68a; border-radius: 8px; font-size: 12px; line-height: 1.7; }
+  .tk .tk-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-bottom: 16px; }
+  .tk .tk-stat { background: #fff; border: 1px solid #e5e7eb; border-radius: 10px; padding: 14px 16px; }
+  .tk .tk-stat .l { font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: #9ca3af; font-weight: 500; }
+  .tk .tk-stat .v { font-size: 22px; font-weight: 700; margin-top: 4px; color: #1f2937; }
+  .tk .tk-stat .s { font-size: 11px; color: #6b7280; margin-top: 2px; }
+  .tk .tk-stat.blue .v { color: #1a56db; }
+  .tk .tk-stat.green .v { color: #0e9f6e; font-size: 16px; }
+  .tk .tk-stat.amber .v { color: #b45309; }
+  .tk .tw { overflow: auto; }
+  .tk table.dt { border-collapse: collapse; width: 100%; font-size: 12px; }
+  .tk table.dt th { background: #f9fafb; color: #4b5563; text-align: left; font-weight: 600; padding: 8px 10px; border-bottom: 2px solid #e5e7eb; white-space: nowrap; }
+  .tk table.dt td { padding: 7px 10px; border-bottom: 1px solid #f3f4f6; color: #374151; vertical-align: middle; }
+  .tk table.dt tbody tr:hover td { background: #f8fbff; }
+  .tk table.dt .r { text-align: right; white-space: nowrap; }
+  .tk table.dt .nw { white-space: nowrap; }
+  .tk table.dt td.ck { width: 34px; text-align: center; }
+  .tk table.dt td.fn { font-weight: 600; color: #1f2937; word-break: break-word; min-width: 200px; }
+  .tk table.dt tr.off td { color: #9ca3af; }
+  .tk table.dt tr.off td.fn { color: #9ca3af; font-weight: 500; }
+  .tk table.dt select, .tk table.dt input[type=text] { font: inherit; font-size: 12px; padding: 4px 6px; border: 1px solid #d1d5db; border-radius: 5px; background: #fff; color: #374151; }
+  .tk table.dt input[type=text] { width: 100%; min-width: 140px; box-sizing: border-box; }
+  .tk .tag { display: inline-block; font-size: 10.5px; font-weight: 600; border-radius: 10px; padding: 1px 8px; white-space: nowrap; }
+  .tk .tag.thu { background: #fef3c7; color: #92400e; } .tk .tag.that { background: #dbeafe; color: #1e40af; }
+  .tk .tag.ok { background: #d1fae5; color: #065f46; } .tk .tag.loi { background: #fee2e2; color: #991b1b; } .tk .tag.cho { background: #e0e7ff; color: #3730a3; }
+  .tk .chipk { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; border-radius: 20px; padding: 3px 10px; border: 1px solid #e5e7eb; background: #fff; color: #374151; }
+  .tk .chipk.co { border-color: #a7f3d0; background: #ecfdf5; color: #065f46; }
+  .tk .chipk.thieu { border-color: #fde68a; background: #fffbeb; color: #92400e; }
+  .tk .tk-zone { border: 2px dashed #d1d5db; border-radius: 10px; padding: 22px 20px; text-align: center; cursor: pointer; background: #f9fafb; transition: all .2s; }
+  .tk .tk-zone:hover, .tk .tk-zone.drag { border-color: #1a56db; background: #eff6ff; }
+  .tk .tk-zone h4 { margin: 0 0 6px; font-size: 14px; font-weight: 600; color: #374151; }
+  .tk .tk-zone p { margin: 0 auto; font-size: 12px; color: #6b7280; max-width: 760px; line-height: 1.6; }
+  .tk .tk-notes { font-size: 12px; color: #6b7280; line-height: 1.7; }
+  .tk .muted { font-size: 11px; color: #9ca3af; }
+  .tk .ky-chip { font: inherit; font-size: 12px; padding: 4px 12px; border-radius: 16px; border: 1px solid #d1d5db; background: #fff; color: #374151; cursor: pointer; }
+  .tk .ky-chip.on { background: #1a56db; border-color: #1a56db; color: #fff; font-weight: 600; }
+  .tk .ky-chip .dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: #0e9f6e; margin-left: 6px; vertical-align: 1px; }
+  .tk input[type=month] { font: inherit; font-size: 12px; padding: 4px 8px; border: 1px solid #d1d5db; border-radius: 6px; color: #374151; }
+  /* Tab Gửi mail */
+  .tk .lt-grid { display: grid; grid-template-columns: minmax(320px, 1fr) minmax(320px, 1fr); gap: 20px; align-items: start; }
+  .tk .fld { margin-bottom: 12px; }
+  .tk .fld > label { display: block; font-size: 12px; font-weight: 600; color: #374151; margin-bottom: 4px; }
+  .tk .fld > label small { font-weight: 400; color: #9ca3af; }
+  .tk .fld input.in, .tk .fld textarea { width: 100%; box-sizing: border-box; font: inherit; font-size: 13px; padding: 7px 10px; border: 1px solid #d1d5db; border-radius: 6px; color: #1f2937; background: #fff; outline: none; }
+  .tk .fld textarea { resize: vertical; line-height: 1.55; }
+  .tk .fld input.in:focus, .tk .fld textarea:focus, .tk .mails:focus-within { border-color: #1a56db; box-shadow: 0 0 0 2px #1a56db22; }
+  .tk .mails { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; min-height: 36px; box-sizing: border-box; padding: 4px 6px; border: 1px solid #d1d5db; border-radius: 6px; background: #fff; cursor: text; }
+  .tk .mails input { flex: 1; min-width: 180px; border: 0; outline: none; font: inherit; font-size: 13px; padding: 3px 4px; background: transparent; color: #1f2937; }
+  .tk .mail-chip { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; background: #eff6ff; border: 1px solid #bfdbfe; color: #1e40af; border-radius: 14px; padding: 2px 4px 2px 10px; }
+  .tk .mail-chip button { border: 0; background: none; color: #6b7280; cursor: pointer; font-size: 14px; line-height: 1; padding: 0 4px; }
+  .tk .mail-chip button:hover { color: #b91c1c; }
+  .tk .mail-chip.bad { background: #fee2e2; border-color: #fca5a5; color: #991b1b; }
+  .tk .pv { border: 1px solid #e5e7eb; border-radius: 10px; overflow: hidden; background: #fff; }
+  .tk .pv-head { background: #f9fafb; border-bottom: 1px solid #e5e7eb; padding: 10px 14px; font-size: 12px; color: #4b5563; line-height: 1.7; }
+  .tk .pv-head b { color: #1f2937; display: inline-block; min-width: 62px; font-weight: 600; }
+  .tk .pv-body { padding: 16px 18px; max-height: 620px; overflow: auto; }
+  .tk .att { display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; background: #fff; border: 1px solid #e5e7eb; border-radius: 6px; padding: 2px 8px; margin: 2px 4px 2px 0; }
+  .tk .send-box { margin-top: 14px; padding-top: 14px; border-top: 1px solid #f3f4f6; }
+  .tk .spin { display: inline-block; width: 12px; height: 12px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: ltspin .8s linear infinite; vertical-align: -2px; margin-right: 6px; }
+  @keyframes ltspin { to { transform: rotate(360deg); } }
+  .tk .ck-list { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 12px; }
+  .tk .ck-list label { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; }
+  @media (max-width: 1000px) { .tk .lt-grid { grid-template-columns: 1fr; } }
+  @media (max-width: 640px) { .content.tk-wide { padding: 12px 16px; } }
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar" id="sidebar" aria-label="Menu"></aside>
+  <div class="sb-overlay"></div>
+  <div class="main">
+    <div class="main-bar">
+      <button class="menu-btn" type="button" aria-label="Mở menu"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
+      <nav class="crumbs" aria-label="Đường dẫn"><a href="../">Trang chủ</a><span>›</span><span aria-current="page">Lương Thưởng</span></nav>
+    </div>
+    <main class="content tk-wide">
+      <div class="tk" id="lt" data-owner="NhungPham2606" data-repo="BAO-CAO-GIAO-HANG" data-dir="luong-thuong">
+
+        <div class="tk-card" id="ltNoToken" hidden>
+          <div class="tk-card-body">
+            <div class="gh-warn"><b>Chưa kết nối hệ thống.</b> Trang này lưu file lương thưởng trong kho riêng tư của Kho vận HCM và gửi mail qua hệ thống, nên cần kết nối trước:
+              vào <a href="../bao-cao-giao-hang/#cap-nhat">Báo cáo giao hàng → Cập nhật dữ liệu</a>, dán mã kết nối (chỉ 1 lần trên máy này), rồi quay lại trang này.</div>
+          </div>
+        </div>
+
+        <div id="ltApp" hidden>
+          <div class="tk-card">
+            <div class="tk-card-body">
+              <div class="tk-bar">
+                <div class="tk-row"><span class="tk-lbl">Hồ sơ tháng:</span><span class="tk-row" id="ltKys"></span>
+                  <label class="tk-row" style="margin-left:6px"><span class="tk-lbl">Mở tháng khác</span><input type="month" id="ltKyMoi"></label></div>
+                <div class="tk-row">
+                  <button class="b sm" type="button" id="ltZip" title="Tải tất cả file của tháng này về máy (1 file .zip)"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>Tải cả tháng (.zip)</button>
+                  <a class="b sm pri" href="#gui-mail">✉ Gửi mail sếp &amp; HCNS</a>
+                </div>
+              </div>
+              <div class="tk-sync" id="ltSync"></div>
+              <div id="ltMsg"></div>
+            </div>
+          </div>
+
+          <div class="tk-stats">
+            <div class="tk-stat blue"><div class="l">File trong hồ sơ</div><div class="v" id="stFile">0</div><div class="s" id="stFileS"></div></div>
+            <div class="tk-stat"><div class="l">Gửi kèm mail</div><div class="v" id="stKem">0</div><div class="s" id="stKemS"></div></div>
+            <div class="tk-stat amber"><div class="l">Hồ sơ cần có</div><div class="v" id="stCan">–</div><div class="s" id="stCanS"></div></div>
+            <div class="tk-stat green"><div class="l">Đã gửi sếp &amp; HCNS</div><div class="v" id="stGui">Chưa gửi</div><div class="s" id="stGuiS"></div></div>
+          </div>
+
+          <div class="tk-card">
+            <div class="tk-card-head">
+              <div class="tk-row" id="ltTabs">
+                <a class="b sm" href="#ho-so" data-tab="ho-so">Hồ sơ tháng</a>
+                <a class="b sm" href="#gui-mail" data-tab="gui-mail">Gửi mail sếp &amp; HCNS</a>
+                <a class="b sm" href="#lich-su" data-tab="lich-su">Lịch sử gửi</a>
+                <a class="b sm" href="#cai-dat" data-tab="cai-dat">Cài đặt</a>
+              </div>
+              <span class="muted" id="ltKyTen"></span>
+            </div>
+
+            <!-- ============ Hồ sơ tháng ============ -->
+            <div data-pane="ho-so">
+              <div class="tk-card-body">
+                <div class="tk-zone" id="ltZone" tabindex="0" role="button" aria-label="Chọn file lương thưởng">
+                  <h4>Thả file lương thưởng của tháng vào đây (chọn được nhiều file cùng lúc)</h4>
+                  <p>File thưởng, tổng hợp KPIs, bảng bốc hàng, ngoài giờ, chấm công… — Excel, PDF, Word, ảnh đều được. Trang tự đoán <b>loại hồ sơ</b> theo tên file (sửa được ở bảng dưới).
+                    Thả lại file trùng tên sẽ <b>thay bản cũ</b>.</p>
+                </div>
+                <input type="file" id="ltFile" multiple hidden>
+                <div id="ltUpMsg"></div>
+                <div class="tk-row" style="margin-top:14px" id="ltCheck"></div>
+              </div>
+              <div class="tw"><table class="dt">
+                <thead><tr><th class="ck" title="Gửi kèm mail">✉</th><th>Loại hồ sơ</th><th>Tên file</th><th class="r">Dung lượng</th><th class="nw">Tải lên lúc</th><th style="min-width:180px">Ghi chú (hiện trong mail)</th><th></th></tr></thead>
+                <tbody id="ltBody"></tbody>
+              </table></div>
+              <div class="tk-card-body" style="padding-top:10px"><span class="muted">Bỏ tick ✉ = file vẫn lưu trong hồ sơ nhưng không đính kèm khi gửi mail. Ghi chú từng file hiện trong bảng hồ sơ của mail.</span></div>
+            </div>
+
+            <!-- ============ Gửi mail ============ -->
+            <div data-pane="gui-mail" hidden>
+              <div class="tk-card-body">
+                <div class="lt-grid">
+                  <div>
+                    <div class="fld"><label>Gửi đến (sếp) <small>— gõ email rồi Enter; người nhận lưu cho các tháng sau</small></label><div class="mails" data-mails="to"><input list="ltMailList" placeholder="vd sep@cpc1hn.vn" autocomplete="off"></div></div>
+                    <div class="fld"><label>CC (HCNS)</label><div class="mails" data-mails="cc"><input list="ltMailList" placeholder="vd hcns@cpc1hn.vn" autocomplete="off"></div></div>
+                    <datalist id="ltMailList"></datalist>
+                    <div class="fld"><label>Tiêu đề</label><input class="in" id="ltSubj"></div>
+                    <div class="fld"><label>Lời nhắn <small>— bảng danh sách file đính kèm tự chèn ngay sau lời nhắn</small></label><textarea id="ltBodyTxt" rows="7"></textarea></div>
+                    <div class="fld"><label>Chữ ký</label><textarea id="ltSign" rows="3"></textarea></div>
+                    <div class="tk-row" style="margin:-4px 0 10px"><button class="b xs" type="button" id="ltResetTxt">Lấy lại mẫu tiêu đề + lời nhắn</button><span class="muted" id="ltTxtMsg"></span></div>
+                    <details style="margin-bottom:6px"><summary style="cursor:pointer;font-size:12px;color:#4b5563">Tên người gửi &amp; địa chỉ nhận trả lời</summary>
+                      <div style="padding-top:10px">
+                        <div class="fld"><label>Tên người gửi <small>— hiện ở ô "Từ" trong mail</small></label><input class="in" id="ltFromName"></div>
+                        <div class="fld"><label>Trả lời về <small>— vd email công ty của bạn; sếp bấm "Trả lời" sẽ về đây thay vì Gmail hệ thống</small></label><div class="mails" data-mails="replyTo"><input list="ltMailList" autocomplete="off"></div></div>
+                      </div>
+                    </details>
+                    <div class="send-box">
+                      <div id="ltSendSum" class="tk-notes" style="margin-bottom:10px"></div>
+                      <div class="tk-row">
+                        <button class="b" type="button" id="ltTest">Gửi thử cho tôi</button>
+                        <button class="b ok" type="button" id="ltSend">✉ Gửi sếp &amp; HCNS</button>
+                      </div>
+                      <div id="ltSendMsg"></div>
+                    </div>
+                  </div>
+                  <div>
+                    <div class="tk-lbl" style="margin-bottom:6px">XEM TRƯỚC MAIL</div>
+                    <div class="pv">
+                      <div class="pv-head" id="ltPvHead"></div>
+                      <div class="pv-body" id="ltPv"></div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- ============ Lịch sử ============ -->
+            <div data-pane="lich-su" hidden>
+              <div class="tk-card-body" style="padding-bottom:6px"><div class="tk-row"><span class="tk-lbl">Xem:</span>
+                <button class="b xs on" type="button" data-ls="ky">Tháng đang mở</button><button class="b xs" type="button" data-ls="all">Tất cả các tháng</button>
+                <button class="b xs" type="button" id="ltLsReload">↻ Tải lại</button></div></div>
+              <div class="tw"><table class="dt">
+                <thead><tr><th class="nw">Lúc gửi</th><th>Tháng</th><th></th><th>Gửi đến</th><th>CC</th><th>Tiêu đề</th><th>File đính kèm</th><th>Kết quả</th></tr></thead>
+                <tbody id="ltLsBody"></tbody>
+              </table></div>
+            </div>
+
+            <!-- ============ Cài đặt ============ -->
+            <div data-pane="cai-dat" hidden>
+              <div class="tk-card-body">
+                <div class="lt-grid">
+                  <div>
+                    <div class="fld"><label>Các loại hồ sơ <small>— mỗi dòng 1 loại; hiện trong ô chọn "Loại hồ sơ"</small></label><textarea id="cdLoai" rows="10"></textarea></div>
+                    <div class="fld"><label>Hồ sơ tháng nào cũng cần có <small>— thiếu sẽ báo "Còn thiếu" trước khi gửi</small></label><div class="ck-list" id="cdCan"></div></div>
+                  </div>
+                  <div>
+                    <div class="fld"><label>Mẫu tiêu đề <small>— {thang} = tháng của hồ sơ, vd 11/2026</small></label><input class="in" id="cdSubj"></div>
+                    <div class="fld"><label>Mẫu lời nhắn <small>— {thang}, {so_file} = số file đính kèm</small></label><textarea id="cdBody" rows="8"></textarea></div>
+                    <div class="tk-notes">Mẫu dùng cho tháng mới. Tháng đã sửa lời nhắn ở tab Gửi mail giữ nguyên bản đã sửa (bấm "Lấy lại mẫu…" để áp mẫu mới).</div>
+                  </div>
+                </div>
+                <div class="tk-row" style="margin-top:6px"><button class="b pri" type="button" id="cdSave">Lưu cài đặt</button><span class="muted" id="cdMsg"></span></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="tk-card" id="huong-dan">
+            <div class="tk-card-head"><h3>Cách dùng</h3></div>
+            <div class="tk-card-body tk-notes">
+              <div>1. Chọn <b>tháng</b> của hồ sơ lương (mặc định tháng trước khi đang ở đầu tháng). Mỗi tháng là 1 bộ hồ sơ riêng.</div>
+              <div>2. Xuất file từ các trang (Tổng Hợp KPIs, Thưởng kho / sàn / GH, Thưởng bốc hàng…) hoặc lấy file sẵn có, rồi <b>thả vào ô "Hồ sơ tháng"</b>. File lưu trong kho riêng tư — máy khác mở trang cũng thấy.</div>
+              <div>3. Tab <b>Gửi mail sếp &amp; HCNS</b>: kiểm tra người nhận, lời nhắn, xem trước → <b>Gửi thử cho tôi</b> để xem mail thật → <b>Gửi sếp &amp; HCNS</b>. Mail đi từ hộp Gmail của hệ thống (như mail báo cáo giao hàng), kèm đúng các file có tick ✉.</div>
+              <div>4. Hệ thống gửi trong khoảng <b>30 giây – 2 phút</b>; trang tự báo "Đã gửi" và lưu ở <b>Lịch sử gửi</b>. Gmail giới hạn tổng file đính kèm <b>18 MB</b> mỗi mail.</div>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </main>
+    <footer class="site-foot">Kho vận HCM · Trang nội bộ. File lương thưởng lưu trong kho riêng tư của Kho vận HCM trên GitHub, không nằm trên trang công khai.</footer>
+  </div>
+</div>
+<script src="../assets/flows.js?v=20261204a"></script>
+<script src="../assets/layout.js?v=20261010a"></script>
+<script src="app.js?v=20261204a"></script>
+</body>
+</html>

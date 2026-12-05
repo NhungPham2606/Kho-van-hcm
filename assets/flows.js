@@ -14,6 +14,7 @@ window.KVH_ICONS = {
   calendar: '<rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 2v4M16 2v4"/><path d="M8 13h2M14 13h2M8 17h2"/>',
   doc: '<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/><path d="M8 13h8M8 17h5"/>',
   bag: '<path d="M5 8h14l-1.2 12.1a1 1 0 0 1-1 .9H7.2a1 1 0 0 1-1-.9z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/>',
+  wallet: '<path d="M4 7.5A2.5 2.5 0 0 1 6.5 5H18v3"/><path d="M4 7.5V18a2 2 0 0 0 2 2h14V8H6.5A2.5 2.5 0 0 1 4 5.5"/><circle cx="16.5" cy="14" r="1.3"/>',
   award: '<circle cx="12" cy="9" r="6"/><path d="M8.6 13.9L7 22l5-3 5 3-1.6-8.1"/><path d="M12 6.5l.8 1.6 1.7.2-1.2 1.2.3 1.7-1.6-.8-1.6.8.3-1.7-1.2-1.2 1.7-.2z"/>',
 };
 
@@ -143,6 +144,16 @@ window.KVH_MENU = [
       { ten: 'Danh sách NV', href: 'cham-cong/#nhan-vien' },
       { ten: 'Nạp file', href: 'cham-cong/#nap-du-lieu' },
       { ten: 'Hướng dẫn & mã công', href: 'cham-cong/#huong-dan' },
+    ],
+  },
+  {
+    ten: 'Lương Thưởng', icon: 'wallet', trangThai: 'Hằng tháng',
+    moTa: 'Gom hồ sơ lương thưởng mỗi tháng vào 1 chỗ: thả file thưởng, KPIs, bảng bốc hàng, ngoài giờ… → kiểm tra đủ chưa → gửi mail kèm file cho sếp và HCNS.',
+    muc: [
+      { ten: 'Hồ sơ tháng', href: 'luong-thuong/#ho-so' },
+      { ten: 'Gửi mail sếp & HCNS', href: 'luong-thuong/#gui-mail' },
+      { ten: 'Lịch sử gửi', href: 'luong-thuong/#lich-su' },
+      { ten: 'Cài đặt', href: 'luong-thuong/#cai-dat' },
     ],
   },
   // Vi du dong cong viec tiep theo (bo "//" khi co trang):
