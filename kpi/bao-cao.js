@@ -209,7 +209,7 @@
   const BO_QUA = /phoi lai anh|^\W*(remix|forwarded|da chuyen tiep|tra loi|reply|edited|da chinh sua|seen|da xem)\W*$/;
   function docChu(text, ctx) {
     const nv = ctx.nv || [], alias = ctx.alias || {}, k = ctx.k;
-    let ngayGui = ctx.ngayGui || '', nguoi = ctx.nguoi || null, gio = '', buf = [];
+    let ngayGui = ctx.ngayGui || '', nguoi = ctx.nguoi || null, gio = '', buf = [], coTen = false;
     const items = []; let khac = 0;
     const lay = (raw, ma) => ({ raw: String(raw || '').trim(), ma: ma || timNV(raw, nv, alias) });
     function flush() {
@@ -219,12 +219,13 @@
       const ds = cacLoai(t, ctx.tuKhoa);
       if (!ds.length) { khac++; return; }
       const ngayRo = ngayTrongChu(t, k, ngayGui), ngay = ngayRo || ngayGui;
-      ds.forEach(loai => gopTin(items, { ngayGui, gio: g, nguoi: nguoi ? nguoi.raw : '', ma: nguoi ? nguoi.ma : '', loai, ngay, ngayRo: !!ngayRo, tuan: tuanSo(k, ngay), nd: t.slice(0, 220) }));
+      // truocTen: tin nằm trên tên người gửi đầu tiên của đoạn (ảnh bị cắt mất tên) — nơi gọi quyết định bỏ hay giữ
+      ds.forEach(loai => gopTin(items, Object.assign({ ngayGui, gio: g, nguoi: nguoi ? nguoi.raw : '', ma: nguoi ? nguoi.ma : '', loai, ngay, ngayRo: !!ngayRo, tuan: tuanSo(k, ngay), nd: t.slice(0, 220) }, coTen ? {} : { truocTen: true })));
     }
     const lines = String(text || '').split(/\r?\n/).map(s => s.replace(/[​-‏﻿]/g, '').trim()).filter(Boolean);
     for (let line of lines) {
       if (/^@@NGAY\b/.test(line)) { const d = ngayPhanCach(line.slice(6)); if (d) { flush(); ngayGui = d; } continue; }
-      if (/^@@NGUOI\b/.test(line)) { const t = tenTrongDong(line.slice(7), nv, alias); if (t.raw) { flush(); nguoi = lay(t.raw, t.ma); } continue; }
+      if (/^@@NGUOI\b/.test(line)) { const t = tenTrongDong(line.slice(7), nv, alias); if (t.raw) { flush(); nguoi = lay(t.raw, t.ma); coTen = true; } continue; }
       if (BO_QUA.test(boDau(line))) continue;
       // (dòng trước kết thúc bằng "-", "->", "," … thì dòng này là phần tiếp của tin, vd "từ ngày 23/11-" + ">28/11/2026")
       const noiTiep = buf.length && /[-–>~,\/]\s*$/.test(buf[buf.length - 1]);
@@ -235,7 +236,7 @@
       if (m && (m[1] || /^\[/.test(line))) {
         flush();
         if (m[1]) { const p = m[1].split(/[\/.\-]/); const y = p[2].length === 2 ? 2000 + +p[2] : +p[2]; if (hopLe(y, +p[1], +p[0])) ngayGui = iso(y, +p[1], +p[0]); }
-        nguoi = lay(m[3]); gio = m[2]; if (m[4]) buf.push(m[4]);
+        nguoi = lay(m[3]); coTen = true; gio = m[2]; if (m[4]) buf.push(m[4]);
         continue;
       }
       // "Ly võ, [07/11/2026 11:45]: nội dung" · "Ly võ [11:45 AM]"
@@ -243,18 +244,18 @@
       if (m) {
         flush();
         if (m[2]) { const p = m[2].split(/[\/.\-]/); const y = p[2].length === 2 ? 2000 + +p[2] : +p[2]; if (hopLe(y, +p[1], +p[0])) ngayGui = iso(y, +p[1], +p[0]); }
-        nguoi = lay(m[1]); gio = m[3]; if (m[4]) buf.push(m[4]);
+        nguoi = lay(m[1]); coTen = true; gio = m[3]; if (m[4]) buf.push(m[4]);
         continue;
       }
       // "Ly võ: nội dung" (tên phải khớp danh sách)
       m = line.match(/^([^:]{2,40}?)\s*:\s*(.+)$/);
       if (m && !/\d/.test(m[1]) && m[1].split(/\s+/).length <= 5) {
         const ma = timNV(m[1], nv, alias);
-        if (ma) { flush(); nguoi = lay(m[1], ma); buf.push(m[2]); continue; }
+        if (ma) { flush(); nguoi = lay(m[1], ma); coTen = true; buf.push(m[2]); continue; }
       }
       // dòng chỉ có tên người gửi
       const dt = dongTen(line, nv, alias);
-      if (dt) { flush(); nguoi = lay(dt.raw, dt.ma); continue; }
+      if (dt) { flush(); nguoi = lay(dt.raw, dt.ma); coTen = true; continue; }
       // giờ cuối dòng ("11:45 AM", "1145AM") = hết 1 tin
       const g = line.match(GIO);
       if (g) {
@@ -265,7 +266,7 @@
       buf.push(line);
     }
     flush();
-    return { items, khac, state: { ngayGui, nguoi } };
+    return { items, khac, coTen, state: { ngayGui, nguoi } };
   }
 
   // ------------------------------------------------------------ cấu trúc sheet BC (ExcelJS)

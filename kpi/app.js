@@ -919,7 +919,14 @@
   }
   function bcCtx(k, cau, state) {
     const ma = $('bcNguoi').value;
-    return { k, nv: cau.nv, alias: bcAlias(), tuKhoa: bcTuKhoa(), nguoi: (state && state.nguoi) || (ma ? { raw: '', ma } : null), ngayGui: (state && state.ngayGui) || $('bcNgay').value || '' };
+    return { k, nv: cau.nv, alias: bcAlias(), tuKhoa: bcTuKhoa(), nguoi: ma ? { raw: '', ma } : null, ngayGui: (state && state.ngayGui) || $('bcNgay').value || '' };
+  }
+  // Chỉ tính tin nằm dưới tên người gửi: ảnh / đoạn chữ có tên thì bỏ các tin phía trên tên đầu tiên (bị cắt mất tên);
+  // không có tên nào thì chỉ tính khi đã chọn ô "Người gửi". -> r.items còn lại, r.boTren = số tin bỏ.
+  function bcLocTen(r) {
+    const giu = r.coTen ? r.items.filter(x => !x.truocTen) : $('bcNguoi').value ? r.items : [];
+    r.boTren = r.items.length - giu.length; r.items = giu; giu.forEach(x => { delete x.truocTen; });
+    return r;
   }
   function bcThem(k, items, nguon) {
     const d = bcData(k); let moi = 0;
@@ -929,6 +936,7 @@
   function bcTomTat(r) {
     const chuaRo = r.items.filter(x => !x.ma).length, khongNgay = r.items.filter(x => x.tuan === '').length;
     return `đọc được <b>${r.items.length}</b> báo cáo${r.moi < r.items.length ? ` (${r.items.length - r.moi} tin đã có, bỏ qua)` : ''}${r.khac ? ` · ${r.khac} tin khác (không phải báo cáo) bỏ qua` : ''}`
+      + (r.boTren ? ` · bỏ ${r.boTren} tin ${r.coTen ? 'phía trên, không thấy tên người gửi' : 'vì không thấy tên người gửi (chọn ô Người gửi nếu cả ảnh / đoạn là của 1 người)'}` : '')
       + (chuaRo ? ` · ⚠ ${chuaRo} tin chưa nhận ra người gửi` : '') + (khongNgay ? ` · ⚠ ${khongNgay} tin chưa rõ ngày` : '');
   }
   // ảnh chụp Viber -> chữ theo thứ tự trên ảnh, kèm dòng "@@NGAY …" (dòng ngày nền xám) và "@@NGUOI …" (tên cạnh ảnh đại diện)
@@ -993,7 +1001,7 @@
         msg($('bcMsg'), `⏳ Đang đọc ảnh ${i + 1}/${arr.length}: <b>${esc(ten)}</b>… (mỗi ảnh khoảng 5–10 giây${arr.length > 3 ? `, còn khoảng ${Math.ceil((arr.length - i) * 7 / 60)} phút` : ''} — để nguyên trang này)`, true);
         try {
           const { text, url } = await docAnhViber(f, worker);
-          const r = BCX.docChu(text, bcCtx(k, cau, state)); state = r.state;
+          const r = bcLocTen(BCX.docChu(text, bcCtx(k, cau, state))); state = r.state;
           r.moi = bcThem(k, r.items, ten); kq.push({ ten, r });
           if (bcAnhUrl) URL.revokeObjectURL(bcAnhUrl); bcAnhUrl = url;
         } catch (x) { loi.push(`${esc(ten)}: ${esc(x.message || x)}`); }
@@ -1011,7 +1019,7 @@
     if (!t.trim()) { msg($('bcMsg'), 'Dán chữ copy từ Viber vào ô trước, rồi bấm <b>Đọc đoạn chữ</b>.'); return; }
     let cau = null; try { cau = await bcCauCho(k); } catch (x) { cau = null; }
     if (!cau) { msg($('bcMsg'), bcMau(k) ? (bcLoiCau[bcMau(k)] || 'Không mở được sheet mẫu BC.') : `Chưa có sheet mẫu "${bcViDu(k)}" — bấm <b>Nạp file KPI</b> rồi thả file tổng hợp có sheet đó vào ô ③.`); return; }
-    const r = BCX.docChu(t, bcCtx(k, cau, null)); r.moi = bcThem(k, r.items, 'chữ dán');
+    const r = bcLocTen(BCX.docChu(t, bcCtx(k, cau, null))); r.moi = bcThem(k, r.items, 'chữ dán');
     if (r.items.length) { touch(k); $('bcText').value = ''; }
     msg($('bcMsg'), r.items.length ? `✓ Đoạn chữ: ${bcTomTat(r)}.` : `Không thấy tin báo cáo nào trong đoạn chữ${r.khac ? ` (${r.khac} tin không có tên loại báo cáo)` : ''}. Tin phải có tên loại báo cáo (vd "BC thu tiền ngay", "BCCL tồn kho SS-TT", "CTKM", "công nợ"…); không có tên người gửi thì chọn ở ô <b>Người gửi</b>.`, r.items.length && !r.items.some(x => !x.ma || x.tuan === ''));
     renderAll();
