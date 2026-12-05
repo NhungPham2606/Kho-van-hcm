@@ -474,7 +474,8 @@
     let files = [...(fileList || [])];
     if (!files.length) { note('Trình duyệt không nhận được file nào. Nếu kéo file từ Zalo / Outlook, hãy <b>lưu file về một thư mục trên máy</b> trước, rồi bấm "Nạp file KPI" chọn từ thư mục đó.'); return; }
     const muon = files.filter(laAnh); files = files.filter(f => !laAnh(f));
-    if (!files.length) { note(`Ảnh ${muon.map(f => '"' + esc(f.name || 'ảnh dán') + '"').join(', ')} được đưa sang tab <b>Trừ điểm đi muộn</b> (ô File KPIs chỉ nhận .xlsx / .pdf).`, true); sangDiMuon(muon); return; }
+    if (!files.length && tab() === 'bao-cao') { sangBaoCao(muon); return; }
+    if (!files.length) { note(`Ảnh ${muon.map(f => '"' + esc(f.name || 'ảnh dán') + '"').join(', ')} được đưa sang tab <b>Trừ điểm đi muộn</b> (ô File KPIs chỉ nhận .xlsx / .pdf). Ảnh chụp nhóm Viber thì thả vào ô ③ hoặc tab <b>Thống kê báo cáo</b>.`, true); sangDiMuon(muon); return; }
     note(`⏳ Đang đọc ${files.length} file…`, true);
     const ok = [], bad = [], tongHop = [];
     for (const f of files) {
@@ -604,7 +605,13 @@
       note(`Đã lưu sheet <b>${esc(r.sheet)}</b> cho kỳ ${kyLabel(k)} — bấm <b>Xuất Excel</b> sẽ có kèm sheet này.${r.lech ? ` ⚠ Tên sheet là tháng ${kyLabel(r.lech)}, khác kỳ đang mở.` : ''}${r.loiLuu ? ` (Chưa lưu được lên hệ thống: ${esc(r.loiLuu)} — chỉ có trên máy này.)` : ''}`, !r.lech && !r.loiLuu);
     } catch (err) { note('Không lấy được sheet BC: ' + esc(err.message || err)); }
   }
-  wireZone($('zoneBC'), $('fileBC'), f => f && napBC(f));
+  // ô ③ nhận cả ảnh: ảnh chụp nhóm Viber -> tab Thống kê báo cáo; file .xlsx -> lấy sheet BC làm mẫu
+  wireZone($('zoneBC'), $('fileBC'), fs => {
+    const arr = [...(fs || [])]; if (!arr.length) return;
+    const anh = arr.filter(laAnh), con = arr.filter(f => !laAnh(f));
+    if (anh.length) sangBaoCao(anh);
+    if (con.length) napBC(con[0]);
+  });
   document.addEventListener('click', e => {
     if (!e.target.closest('[data-bcbo]')) return;
     e.preventDefault();
@@ -800,17 +807,30 @@
     if ((archive[k] || {}).bc) return k;
     return kys().filter(x => x < k && archive[x].bc)[0] || kys().find(x => archive[x].bc) || '';
   }
-  const bcMoCau = {};
+  const bcMoCau = {}, bcLoiCau = {};
+  function bcTaiCau(mk) {
+    const bc = archive[mk].bc;
+    if (!bcMoCau[mk] || bcMoCau[mk].luc !== bc.luc) {
+      const p = layBC(mk).then(ws => { if (!ws) throw new Error('chưa có bản sheet trên máy này / hệ thống'); bc.cau = BCX.cauTruc(ws); delete bcLoiCau[mk]; touch(mk); renderBaoCao(); return bc.cau; })
+        .catch(x => { bcLoiCau[mk] = `Không mở được sheet mẫu "${esc(bc.sheet)}": ${esc(x.message || x)} — thả lại file tổng hợp vào ô ③ (Nạp file KPI).`; renderBaoCao(); throw x; });
+      p.luc = bc.luc; bcMoCau[mk] = p;
+    }
+    return bcMoCau[mk];
+  }
   function bcCau(k) {
     const mk = bcMau(k); if (!mk || !BCX) return null;
-    const bc = archive[mk].bc;
-    if (bc.cau) return bc.cau;
-    if (!bcMoCau[mk]) {
-      bcMoCau[mk] = 'dang';
-      layBC(mk).then(ws => { if (!ws) throw new Error('chưa có bản sheet trên máy này / hệ thống'); bc.cau = BCX.cauTruc(ws); bcMoCau[mk] = ''; touch(mk); renderBaoCao(); })
-        .catch(x => { bcMoCau[mk] = 'loi'; msg($('bcMsg'), `Không mở được sheet mẫu "${esc(bc.sheet)}": ${esc(x.message || x)} — thả lại file tổng hợp vào ô ③ (Nạp file KPI).`); });
-    }
+    if (archive[mk].bc.cau) return archive[mk].bc.cau;
+    bcTaiCau(mk).catch(() => {});
     return null;
+  }
+  async function bcCauCho(k) { const mk = bcMau(k); if (!mk || !BCX) return null; return archive[mk].bc.cau || await bcTaiCau(mk); }
+  function sangBaoCao(files) {
+    if (!cur()) { note('Chưa có kỳ nào — nạp danh sách nhân viên (ô ①) trước, rồi thả ảnh Viber vào tab "Thống kê báo cáo".'); return; }
+    startOpen = false;
+    if (location.hash !== '#bao-cao') location.hash = '#bao-cao';
+    renderTop(); if (rows && cur()) renderTabs();
+    $('bcZone').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    napBaoCao(files);
   }
   const bcData = k => { const e = archive[k]; return e.baoCao || (e.baoCao = { ds: [], sua: {}, alias: {} }); };
   function bcAlias() { const m = {}; kys().slice().reverse().forEach(x => Object.assign(m, ((archive[x] || {}).baoCao || {}).alias || {})); return m; }
@@ -850,7 +870,7 @@
     $('bcNguoi').innerHTML = '<option value="">— theo tên trong tin —</option>' + nvs.map(n => `<option value="${esc(n.ma)}">${esc(n.ten)}${n.bp ? ' · ' + esc(n.bp) : ''}</option>`).join('');
     $('bcNguoi').value = nvs.some(n => n.ma === giu) ? giu : '';
     $('bcAnhBox').hidden = !bcAnhUrl; if (bcAnhUrl) $('bcAnh').src = bcAnhUrl;
-    if (!cau) { $('bcTitle').textContent = ''; $('bcGrid').innerHTML = mk ? '<tbody><tr><td style="padding:20px;color:#9ca3af">⏳ Đang mở sheet mẫu…</td></tr></tbody>' : ''; $('bcBody').innerHTML = ''; $('bcXoa').hidden = true; $('bcDsTitle').textContent = 'Tin báo cáo đã đọc'; return; }
+    if (!cau) { $('bcTitle').textContent = ''; $('bcGrid').innerHTML = mk ? `<tbody><tr><td style="padding:20px;color:#9ca3af">${bcLoiCau[mk] ? '<span class="tk-err" style="display:inline-block;margin:0">' + bcLoiCau[mk] + '</span>' : '⏳ Đang mở sheet mẫu…'}</td></tr></tbody>` : ''; $('bcBody').innerHTML = ''; $('bcXoa').hidden = true; $('bcDsTitle').textContent = 'Tin báo cáo đã đọc'; return; }
     const d = (archive[k] || {}).baoCao || {}, ds = d.ds || [], sua = d.sua || {}, { auto, cuoi, canh } = bcDem(k, cau);
     $('bcTitle').textContent = `THỐNG KÊ BÁO CÁO THÁNG ${+k.slice(5)}.${k.slice(2, 4)}_CN HCM`;
     // bảng giống sheet: tuần -> các cột báo cáo
@@ -948,11 +968,13 @@
   async function napBaoCao(files) {
     const k = cur(); if (!k || !BCX) return;
     if (bcDang) { msg($('bcMsg'), '⏳ Đang đọc ảnh trước, chờ xong rồi thả tiếp.', true); return; }
-    const arr = [...(files || [])].filter(f => /^image\//.test(f.type || '') || /\.(png|jpe?g|webp|bmp|gif|jfif)$/i.test(f.name || ''));
+    // thứ tự đọc = theo tên file (ảnh chụp lần lượt có tên tăng dần) -> người gửi / ngày của ảnh trước nối sang ảnh sau
+    const arr = [...(files || [])].filter(laAnh).sort((a, b) => (a.name || '').localeCompare(b.name || '', undefined, { numeric: true }));
     if (!arr.length) { msg($('bcMsg'), 'Ô này nhận <b>ảnh</b> chụp màn hình (png, jpg, webp…). Chữ copy từ Viber thì dán vào ô bên phải rồi bấm <b>Đọc đoạn chữ</b>.'); return; }
-    const cau = bcCau(k);
-    if (!cau) { msg($('bcMsg'), bcMau(k) ? '⏳ Đang mở sheet mẫu — thử lại sau vài giây.' : `Chưa có sheet mẫu "${bcViDu(k)}" — bấm <b>Nạp file KPI</b> rồi thả file tổng hợp có sheet đó vào ô ③.`); return; }
     bcDang = true;
+    let cau = null;
+    try { msg($('bcMsg'), '⏳ Đang mở sheet mẫu BC…', true); cau = await bcCauCho(k); } catch (x) { cau = null; }
+    if (!cau) { bcDang = false; msg($('bcMsg'), bcMau(k) ? (bcLoiCau[bcMau(k)] || 'Không mở được sheet mẫu BC.') : `Chưa có sheet mẫu "${bcViDu(k)}" — bấm <b>Nạp file KPI</b> rồi thả file tổng hợp có sheet đó vào ô ③.`); return; }
     const kq = [], loi = []; let worker = null, state = null;
     try {
       msg($('bcMsg'), '⏳ Đang tải bộ nhận dạng chữ (lần đầu khoảng 10–30 giây)…', true);
@@ -960,7 +982,7 @@
       worker = await window.Tesseract.createWorker('vie', 1);
       for (let i = 0; i < arr.length; i++) {
         const f = arr[i], ten = f.name && !/^image\.(png|jpe?g)$/i.test(f.name) ? f.name : `ảnh dán ${new Date().toLocaleTimeString('vi-VN')}`;
-        msg($('bcMsg'), `⏳ Đang đọc ảnh ${i + 1}/${arr.length}: <b>${esc(ten)}</b>…`, true);
+        msg($('bcMsg'), `⏳ Đang đọc ảnh ${i + 1}/${arr.length}: <b>${esc(ten)}</b>… (mỗi ảnh khoảng 5–10 giây${arr.length > 3 ? `, còn khoảng ${Math.ceil((arr.length - i) * 7 / 60)} phút` : ''} — để nguyên trang này)`, true);
         try {
           const { text, url } = await docAnhViber(f, worker);
           const r = BCX.docChu(text, bcCtx(k, cau, state)); state = r.state;
@@ -976,11 +998,11 @@
       + (loi.length ? `<br>❌ Không đọc được: ${loi.join('<br>')}` : ''), !loi.length && !kq.some(o => o.r.items.some(x => !x.ma || x.tuan === '')));
     renderAll();
   }
-  function docDoanChu() {
+  async function docDoanChu() {
     const k = cur(), t = $('bcText').value; if (!k || !BCX) return;
     if (!t.trim()) { msg($('bcMsg'), 'Dán chữ copy từ Viber vào ô trước, rồi bấm <b>Đọc đoạn chữ</b>.'); return; }
-    const cau = bcCau(k);
-    if (!cau) { msg($('bcMsg'), bcMau(k) ? '⏳ Đang mở sheet mẫu — thử lại sau vài giây.' : `Chưa có sheet mẫu "${bcViDu(k)}" — bấm <b>Nạp file KPI</b> rồi thả file tổng hợp có sheet đó vào ô ③.`); return; }
+    let cau = null; try { cau = await bcCauCho(k); } catch (x) { cau = null; }
+    if (!cau) { msg($('bcMsg'), bcMau(k) ? (bcLoiCau[bcMau(k)] || 'Không mở được sheet mẫu BC.') : `Chưa có sheet mẫu "${bcViDu(k)}" — bấm <b>Nạp file KPI</b> rồi thả file tổng hợp có sheet đó vào ô ③.`); return; }
     const r = BCX.docChu(t, bcCtx(k, cau, null)); r.moi = bcThem(k, r.items, 'chữ dán');
     if (r.items.length) { touch(k); $('bcText').value = ''; }
     msg($('bcMsg'), r.items.length ? `✓ Đoạn chữ: ${bcTomTat(r)}.` : `Không thấy tin báo cáo nào trong đoạn chữ${r.khac ? ` (${r.khac} tin không có tên loại báo cáo)` : ''}. Tin phải có tên loại báo cáo (vd "BC thu tiền ngay", "BCCL tồn kho SS-TT", "CTKM", "công nợ"…); không có tên người gửi thì chọn ở ô <b>Người gửi</b>.`, r.items.length && !r.items.some(x => !x.ma || x.tuan === ''));
