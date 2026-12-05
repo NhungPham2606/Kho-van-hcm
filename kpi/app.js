@@ -836,7 +836,9 @@
   // từ khóa người dùng thêm cho từng loại (gộp mọi kỳ, kỳ sau đè kỳ trước)
   function bcTuKhoa() { const m = {}; kys().slice().reverse().forEach(x => Object.assign(m, ((archive[x] || {}).baoCao || {}).tuKhoa || {})); Object.keys(m).forEach(l => { if (!String(m[l] || '').trim()) delete m[l]; }); return m; }
   function bcAlias() { const m = {}; kys().slice().reverse().forEach(x => Object.assign(m, ((archive[x] || {}).baoCao || {}).alias || {})); return m; }
-  const bcTenLoai = (loai, cau) => (BCX.TEN_LOAI[loai]) || ((cau && cau.cot.find(o => o.loai === loai)) || {}).ten || loai;
+  // tên cột hiển thị = đúng tên cột trong sheet mẫu của người dùng (vd "Báo cáo đơn hàng/Báo lỗi không phát sinh đơn hàng hàng tuần của TDV")
+  const bcTenCot = o => String((o && o.ten) || '').replace(/\s+/g, ' ').trim() || BCX.TEN_LOAI[o && o.loai] || (o && o.loai) || '';
+  const bcTenLoai = (loai, cau) => bcTenCot((cau && cau.cot.find(o => o.loai === loai)) || { loai });
   function bcViTri(x, cau) {
     if (!x.ma) return { loi: 'Chưa rõ nhân viên — chọn ở cột Nhân viên' };
     if (!cau.nv.some(n => n.ma === x.ma)) return { loi: 'Nhân viên này không có dòng trong sheet BC' };
@@ -877,14 +879,16 @@
     $('bcTitle').textContent = `THỐNG KÊ BÁO CÁO THÁNG ${+k.slice(5)}.${k.slice(2, 4)}_CN HCM`;
     // bảng giống sheet: tuần -> các cột báo cáo
     const dauNhom = new Set(cau.nhom.map(g => g.c1));
+    // chỉ hiện các tuần có trong tháng — nhóm cột tuần thừa của mẫu (vd tuần 6) không hiện, khi xuất Excel thì ẩn cột
+    const cot = cau.cot.filter(o => BCX.nhanTuan(k, o.nhom));
     let h1 = '<tr><th rowspan="2" class="r">STT</th><th rowspan="2">Mã NV</th><th rowspan="2" style="min-width:150px">Họ tên</th><th rowspan="2">BP</th>';
-    cau.nhom.forEach((g, i) => { const n = cau.cot.filter(o => o.nhom === i).length; if (n) h1 += `<th class="wk" colspan="${n}">${esc(BCX.nhanTuan(k, i) || '(không dùng tháng này)')}</th>`; });
+    cau.nhom.forEach((g, i) => { const n = cau.cot.filter(o => o.nhom === i).length; if (n && BCX.nhanTuan(k, i)) h1 += `<th class="wk" colspan="${n}">${esc(BCX.nhanTuan(k, i))}</th>`; });
     h1 += '<th rowspan="2" class="r">Tổng</th></tr>';
-    const h2 = '<tr>' + cau.cot.map(o => `<th class="ty${dauNhom.has(o.c) ? ' n0' : ''}" title="${esc(o.ten)}">${esc(BCX.TEN_LOAI[o.loai] || o.ten)}</th>`).join('') + '</tr>';
+    const h2 = '<tr>' + cot.map(o => `<th class="ty${dauNhom.has(o.c) ? ' n0' : ''}" title="${esc(bcTenCot(o))}">${esc(bcTenCot(o))}</th>`).join('') + '</tr>';
     const tongCot = {}; let tongAll = 0;
     const body = cau.nv.map((n, i) => {
       let tong = 0;
-      const tds = cau.cot.map(o => {
+      const tds = cot.map(o => {
         if (!n.ma) return `<td${dauNhom.has(o.c) ? ' class="n0"' : ''}></td>`;
         const key = n.ma + '|' + o.c, v = Number(cuoi[n.ma][o.c]) || 0, a = auto[n.ma][o.c], laSua = key in sua;
         tong += v; tongCot[o.c] = (tongCot[o.c] || 0) + v;
@@ -893,7 +897,7 @@
       tongAll += tong;
       return `<tr><td class="r">${i + 1}</td><td>${esc(n.ma)}</td><td class="name">${esc(n.ten)}</td><td class="kv-badge">${esc(n.bp)}</td>${tds}<td class="tong">${tong || ''}</td></tr>`;
     }).join('');
-    const foot = `<tr><td colspan="4">TỔNG CỘNG</td>${cau.cot.map(o => `<td style="text-align:center"${dauNhom.has(o.c) ? ' class="n0"' : ''}>${tongCot[o.c] || ''}</td>`).join('')}<td class="tong">${tongAll || ''}</td></tr>`;
+    const foot = `<tr><td colspan="4">TỔNG CỘNG</td>${cot.map(o => `<td style="text-align:center"${dauNhom.has(o.c) ? ' class="n0"' : ''}>${tongCot[o.c] || ''}</td>`).join('')}<td class="tong">${tongAll || ''}</td></tr>`;
     $('bcGrid').innerHTML = `<thead>${h1}${h2}</thead><tbody>${body}</tbody><tfoot>${foot}</tfoot>`;
     // danh sách tin đã đọc
     const loaiDs = []; cau.cot.forEach(o => { if (!loaiDs.includes(o.loai)) loaiDs.push(o.loai); });

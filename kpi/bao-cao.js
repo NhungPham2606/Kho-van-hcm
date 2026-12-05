@@ -158,6 +158,16 @@
     if (tk.length === 2) { h = khop.filter(o => o.n === 1 && tk.includes(o.ten)); if (h.length === 1) return h[0].e.ma; }
     return '';
   }
+  // Biệt danh Viber lệch 1 chữ cái so với tên gọi (vd "Pông" = Đỗ Thị Bông). Chỉ dùng ở chỗ chắc chắn là tên người gửi
+  // (tên cạnh ảnh đại diện, "Tên: nội dung"), không dùng cho dòng chữ bất kỳ (tránh "Đồng ý" -> Bông).
+  // Tên gọi ≥ 4 chữ cái, đúng 1 người khớp; chữ còn lại (nếu có) nằm trong họ tên người đó hoặc không phải tên của ai (vd "KTCT").
+  function ganDung(raw, nv) {
+    const tk = tenKey(raw).split(' ').filter(t => t && !/^\d+$/.test(t));
+    if (!tk.length || tk.length > 2) return '';
+    const L = nv.filter(e => e.ma && e.ten).map(e => ({ e, t: tenKey(e.ten).split(' ') })), moiTen = new Set(L.flatMap(o => o.t));
+    const h = L.filter(o => { const ten = o.t[o.t.length - 1]; return ten.length >= 4 && tk.some(t => t.length >= 4 && lev(t, ten) === 1 && tk.every(u => u === t || o.t.includes(u) || !moiTen.has(u))); });
+    return h.length === 1 ? h[0].e.ma : '';
+  }
   // dòng chỉ có tên người gửi (ảnh chụp: trước tên hay dính vài ký tự rác của ảnh đại diện, vd "Lạ 3 Ly võ", "se Hàng Thanh Nhã")
   function dongTen(line, nv, alias) {
     if (/\d{2}/.test(line)) return null;
@@ -202,7 +212,7 @@
     const dt = dongTen(goc.slice(0, 4).join(' '), nv, alias);
     if (dt) return dt;
     const raw = goc.filter(t => !/\d/.test(t)).slice(0, 4).join(' ');
-    return { ma: timNV(raw, nv, alias), raw };
+    return { ma: timNV(raw, nv, alias) || ganDung(raw, nv), raw };
   }
 
   // ------------------------------------------------------------ đọc đoạn chữ (copy Viber hoặc chữ nhận dạng từ ảnh)
@@ -214,7 +224,7 @@
     const nv = ctx.nv || [], alias = ctx.alias || {}, k = ctx.k;
     let ngayGui = ctx.ngayGui || '', nguoi = ctx.nguoi || null, gio = '', buf = [], coTen = false;
     const items = []; let khac = 0;
-    const lay = (raw, ma) => ({ raw: String(raw || '').trim(), ma: ma || timNV(raw, nv, alias) });
+    const lay = (raw, ma) => ({ raw: String(raw || '').trim(), ma: ma || timNV(raw, nv, alias) || ganDung(raw, nv) });
     function flush() {
       const t = buf.join(' ').replace(/\s+/g, ' ').trim(); buf = [];
       const g = gio; gio = '';
@@ -326,6 +336,10 @@
     cau.nhom.forEach((g, i) => {
       const c = ws.getCell(cau.hdr, g.c1), cu = txt(c.value).trim(), moi = nhanTuan(k, i);
       c.value = !moi ? null : !cu || /tuan/i.test(boDau(cu)) ? moi : cu;
+      // tuần không có trong tháng -> ẩn cả nhóm cột; tuần có dùng mà mẫu đang ẩn cả nhóm (mẫu tháng ít tuần hơn) -> hiện lại
+      const cols = []; for (let x = g.c1; x <= g.c2; x++) cols.push(ws.getColumn(x));
+      if (!moi) cols.forEach(col => { col.hidden = true; });
+      else if (cols.every(col => col.hidden)) cols.forEach(col => { col.hidden = false; });
     });
     const so = {}; // giá trị số của từng ô sau khi ghi (để tính lại kết quả công thức SUM)
     const key = (r, c) => r + ':' + c;
