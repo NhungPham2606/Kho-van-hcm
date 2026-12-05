@@ -597,15 +597,6 @@
     finally { await worker.terminate(); }
   }
   const muonKey = (ma, ngay) => ma + '|' + ngay;
-  // mã đọc sai (ảnh mờ) mà dòng có đúng họ tên 1 người trong danh sách KPIs -> lấy mã người đó
-  function ganTheoTen(list, R) {
-    list.forEach(x => {
-      if (R.some(e => e.ma === x.ma)) return;
-      const txt = ' ' + K.nameKey(x.raw || x.ten) + ' ';
-      const cand = R.filter(e => e.ten && txt.includes(' ' + K.nameKey(e.ten) + ' '));
-      if (cand.length === 1) { x.maDoc = x.ma; x.ma = cand[0].ma; }
-    });
-  }
   async function napMuon(files) {
     const k = cur(); if (!k || muonDang) return;
     const arr = [...(files || [])].filter(f => /^image\//.test(f.type) || /\.(png|jpe?g|webp|bmp|gif|xlsx|xls)$/i.test(f.name));
@@ -618,14 +609,14 @@
       msg($('dmMsg'), `⏳ Đang đọc ${anh ? 'ảnh' : 'file'} ${i + 1}/${arr.length}: <b>${esc(f.name || 'ảnh dán')}</b>${anh ? ' — lần đầu cần tải bộ nhận dạng chữ, khoảng 10–30 giây…' : '…'}`, true);
       try {
         let list;
-        if (anh) list = K.parseDiMuonText(await anhOcr(f));
+        if (anh) list = K.parseDiMuonText(await anhOcr(f), k);
         else {
           const wb = XLSX.read(await readBuf(f), { type: 'array', cellDates: true }); list = null; let err = null;
           for (const n of wb.SheetNames) { try { list = K.parseDiMuonSheet(XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, raw: true, defval: null })); if (list.length) break; } catch (x) { err = x; } }
           if (!list) throw err || new Error('không đọc được');
         }
         if (!list.length) throw new Error(anh ? 'không đọc ra dòng nào có Mã NV + ngày giờ vào (ảnh mờ / bị cắt?) — thử chụp rõ hơn hoặc thả file Excel' : 'không có dòng nào có Mã NV + TG vào');
-        ganTheoTen(list, R);
+        K.ganMaDiMuon(list, R);
         const co = new Set(dm.ds.flatMap(y => [muonKey(y.ma, y.ngay), y.maDoc ? muonKey(y.maDoc, y.ngay) : '']));
         let moi = 0;
         list.forEach(x => { if (co.has(muonKey(x.ma, x.ngay)) || (x.maDoc && co.has(muonKey(x.maDoc, x.ngay)))) return; co.add(muonKey(x.ma, x.ngay)); dm.ds.push(Object.assign({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6) }, x)); moi++; });
@@ -654,8 +645,8 @@
     $('dmAnhBox').hidden = !muonAnh; if (muonAnh) $('dmAnh').src = muonAnh;
     $('dmXoa').hidden = !ds.length;
     $('dmBody').innerHTML = L.length ? L.map(x => {
-      const nv = byMa[x.ma], ghi = [!nv ? 'Không có trong danh sách KPIs — không trừ' : '', x.maDoc ? `Mã đọc được ${esc(x.maDoc)}, khớp theo họ tên` : '', x.diemDoan ? `Không đọc được điểm — để mặc định ${K.DIEM_DI_MUON}` : ''].filter(Boolean).join(' · ');
-      return `<tr class="${!nv || x.bo ? 'off' : ''}" data-id="${esc(x.id)}"><td style="text-align:center"><input type="checkbox" data-dm="bo"${x.bo ? '' : ' checked'} title="Tính trừ điểm lượt này"></td>
+      const nv = byMa[x.ma], ghi = [!nv ? 'Không có trong danh sách KPIs — không trừ' : '', x.maDoc ? `Mã đọc được ${esc(x.maDoc)}, khớp theo họ tên` : '', x.diemDoan ? `Không đọc được điểm — để mặc định ${K.DIEM_DI_MUON}` : '', ...(x.kiem || []).map(v => '⚠ ' + esc(v))].filter(Boolean).join(' · ');
+      return `<tr class="${!nv || x.bo ? 'off' : ''}${nv && !x.bo && ((x.kiem || []).length || x.diemDoan) ? ' kiem' : ''}" data-id="${esc(x.id)}"><td style="text-align:center"><input type="checkbox" data-dm="bo"${x.bo ? '' : ' checked'} title="Tính trừ điểm lượt này"></td>
         <td><input class="cell ma" data-dm="ma" value="${esc(x.ma)}"></td><td class="name">${nv ? esc(nv.ten) : '<span class="src">—</span>'}</td>
         <td style="white-space:normal;max-width:280px">${esc(x.ten ? x.ten + (x.bp ? ' · ' + x.bp : '') : x.raw)}</td>
         <td>${esc(x.ngay.slice(8, 10) + '/' + x.ngay.slice(5, 7) + '/' + x.ngay.slice(0, 4))}</td><td>${esc(x.gio)}</td>
@@ -680,8 +671,8 @@
     const t = e.target.closest('[data-dm]'); if (!t) return;
     const k = cur(), x = ((archive[k].diMuon || {}).ds || []).find(v => v.id === t.closest('tr').dataset.id); if (!x) return;
     if (t.dataset.dm === 'bo') x.bo = !t.checked;
-    else if (t.dataset.dm === 'ma') { const v = t.value.replace(/\D/g, ''); x.ma = v.length && v.length < 6 ? v.padStart(6, '0') : v; delete x.maDoc; }
-    else if (t.dataset.dm === 'diem') { x.diem = Math.max(0, Number(t.value) || 0); delete x.diemDoan; }
+    else if (t.dataset.dm === 'ma') { const v = t.value.replace(/\D/g, ''); x.ma = v.length && v.length < 6 ? v.padStart(6, '0') : v; delete x.maDoc; delete x.kiem; }
+    else if (t.dataset.dm === 'diem') { x.diem = Math.max(0, Number(t.value) || 0); delete x.diemDoan; delete x.kiem; }
     touch(k); renderAll();
   });
   $('dmBody').addEventListener('click', e => {

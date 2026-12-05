@@ -158,9 +158,23 @@
   //   ocr = true: chữ được nhận dạng từ ảnh (PDF không có lớp chữ) -> chấp nhận sai dấu, đối chiếu chéo số trên dòng Tổng cộng
   function parsePdfText(text, fileName, ocr) {
     const t = String(text || '').replace(/\s+/g, ' ');
-    const mMa = t.match(/người lập\s*:\s*(.+?)\s*\(\s*([0-9 ]{4,}?)\s*-/i) || (ocr && t.match(/:\s*([^:()]{3,60}?)\s*\(\s*([0-9 ]{5,8}?)\s*[-–—]/));
-    if (!mMa) throw new Error('không thấy "Họ tên người lập: … (Mã NV - …)"');
-    const mKy = t.match(/Kỳ báo cáo\s*:\s*Tháng\s*(\d{1,2})\s*\/\s*(\d{4})/i) || (ocr && t.match(/Tháng\s*(\d{1,2})\s*\/\s*(\d{4})/i));
+    let mMa = t.match(/người lập\s*:\s*(.+?)\s*\(\s*([0-9 ]{4,}?)\s*-/i) || (ocr && t.match(/:\s*([^:()]{3,60}?)\s*\(\s*([0-9 ]{5,8}?)\s*[-–—]/));
+    if (!mMa) {
+      // mẫu không ghi Mã NV (vd "Nhân viên: Lê Thị Kiều Trâm · Văn phòng Khánh Hòa"): lấy họ tên, mã lấy từ tên file nếu có,
+      // còn không thì trang khớp theo họ tên trong danh sách tổng hợp
+      const mNv = t.match(/(?:Nhân viên|Họ và tên|Họ tên)\s*:\s*([^·•|:()\d]{3,60}?)\s*(?:[·•|(]|Văn phòng|Chi nhánh|Bộ phận|Phòng|Trạng thái|Kỳ|$)/i);
+      if (!mNv) throw new Error('không thấy họ tên ("Họ tên người lập: …" hoặc "Nhân viên: …")');
+      const mF = String(fileName || '').match(/m[aã]\s*(?:nv|nhân viên)\s*[:.\-]?\s*(\d{5,6})/i) || String(fileName || '').match(/(?:^|\D)(0\d{5})(?!\d)/);
+      mMa = [null, mNv[1], mF ? mF[1] : ''];
+    }
+    // file KẾ HOẠCH OKR (chỉ có KPI cơ sở / tối đa, chưa có kết quả thực hiện) -> không lấy điểm, báo rõ
+    const tc = (t.match(/Tổng\s*cộng((?:\s+[-+—]?[\d.,]*%?)+)/i) || [])[1] || '';
+    const soTC = tc.trim().split(/\s+/).filter(x => /^[\d.,]+%?$/.test(x));
+    if (/KẾHOẠCHOKR/i.test(t.replace(/\s+/g, '')) && soTC.length <= 2 && !soTC.some(x => x.endsWith('%'))) {
+      const err = new Error(`là file KẾ HOẠCH OKR của ${norm(mMa[1])}${mMa[2] ? ' (' + normMa(mMa[2]) + ')' : ''} — chỉ có KPI cơ sở ${soTC[0] || '?'} / tối đa ${soTC[1] || '?'}, chưa có điểm thực hiện. Cần file "Báo cáo công việc" (có cột Thực hiện, Điểm KPI) như các tháng trước.`);
+      err.keHoach = true; throw err;
+    }
+    const mKy = t.match(/Kỳ(?: báo cáo)?\s*:\s*Tháng\s*(\d{1,2})\s*\/\s*(\d{4})/i) || (ocr && t.match(/Tháng\s*(\d{1,2})\s*\/\s*(\d{4})/i));
     if (ocr) {
       const tong = tongOcr(text);
       if (!tong) throw new Error('không đọc được dòng "Tổng cộng"');
@@ -199,12 +213,15 @@
   const pad2 = n => String(n).padStart(2, '0');
   const fold = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase();
   const DIEM_DI_MUON = 50; // khi không đọc được điểm trên dòng (mẫu tháng 11/2026: 50 điểm / lần)
-  function parseDiMuonText(text) {
+  // ky ("YYYY-MM", tuỳ chọn): ảnh đọc sai năm (2028) mà đúng tháng của kỳ -> lấy năm của kỳ
+  function parseDiMuonText(text, ky) {
     const out = [], seen = {};
     String(text || '').split(/\r?\n/).forEach(line => {
       const mMa = line.match(/(?:^|\D)(0\d{5})(?!\d)/); if (!mMa) return;
       const mD = line.match(/(20\d{2})\s*[-./]\s*(\d{1,2})\s*[-./]\s*(\d{1,2})/); if (!mD || mD.index < mMa.index) return;
-      const ngay = `${mD[1]}-${pad2(mD[2])}-${pad2(mD[3])}`;
+      let ngay = `${mD[1]}-${pad2(mD[2])}-${pad2(mD[3])}`, kiem = [];
+      if (/^\d{4}-\d{2}$/.test(ky || '') && ngay.slice(0, 7) !== ky && +mD[2] === +ky.slice(5)) { ngay = ky + ngay.slice(7); kiem.push(`năm đọc được ${mD[1]}`); }
+      if (+mD[3] < 1 || +mD[3] > 31 || +mD[2] < 1 || +mD[2] > 12) return;
       const sau = line.slice(mD.index + mD[0].length);
       const mG = sau.match(/^\s*(\d{1,2})\s*[:.]?\s*(\d{2})(?:\s*[:.]?\s*(\d{2}))?/);
       const gio = mG ? `${pad2(mG[1])}:${mG[2]}${mG[3] ? ':' + mG[3] : ''}` : '';
@@ -213,9 +230,39 @@
       const raw = line.slice(mMa.index + mMa[0].length, mD.index).replace(/\s*HCM\s*-.*$/i, '').replace(/^[^\p{L}]+/u, '').replace(/[^\p{L}\d)]+$/u, '').trim();
       const key = mMa[1] + '|' + ngay + '|' + gio;
       if (seen[key]) return; seen[key] = 1;
-      out.push({ ma: mMa[1], raw, ten: '', bp: '', ngay, gio, diem: diem == null ? DIEM_DI_MUON : diem, diemDoan: diem == null });
+      if (!gio) kiem.push('không đọc được giờ vào');
+      out.push({ ma: mMa[1], raw, ten: '', bp: '', ngay, gio, diem: diem == null ? DIEM_DI_MUON : diem, diemDoan: diem == null, kiem });
     });
+    // điểm khác hẳn các dòng còn lại (vd 150 giữa toàn 50) -> đánh dấu để so lại với ảnh
+    const dem = {}; out.forEach(x => { if (!x.diemDoan) dem[x.diem] = (dem[x.diem] || 0) + 1; });
+    const pho = Object.keys(dem).sort((a, b) => dem[b] - dem[a])[0];
+    if (pho && dem[pho] >= 3) out.forEach(x => { if (!x.diemDoan && String(x.diem) !== pho) x.kiem.push(`điểm ${x.diem} khác các dòng khác (${pho})`); });
+    out.forEach(x => { if (!x.kiem.length) delete x.kiem; });
     return out;
+  }
+  // gần giống nhau (0..1): so cặp ký tự liền nhau của họ tên đã bỏ dấu
+  function giongTen(a, b) {
+    const cap = s => { const t = nameKey(s).replace(/ /g, ''), m = {}; for (let i = 0; i < t.length - 1; i++) m[t.slice(i, i + 2)] = (m[t.slice(i, i + 2)] || 0) + 1; return m; };
+    const A = cap(a), B = cap(b); let chung = 0, na = 0, nb = 0;
+    Object.keys(A).forEach(k => { na += A[k]; if (B[k]) chung += Math.min(A[k], B[k]); }); Object.values(B).forEach(v => { nb += v; });
+    return na + nb ? 2 * chung / (na + nb) : 0;
+  }
+  // mã không có trong danh sách KPIs (ảnh đọc sai 1 chữ số / mờ): dòng có đúng họ tên 1 người -> lấy mã người đó;
+  // hoặc mã chỉ lệch 1 chữ số VÀ họ tên đọc được khá giống -> lấy mã đó, đánh dấu cần kiểm tra
+  function ganMaDiMuon(list, roster) {
+    const R = (roster || []).filter(e => e.ma && e.ten);
+    (list || []).forEach(x => {
+      if (R.some(e => e.ma === x.ma)) return;
+      const txt = ' ' + nameKey(x.raw || x.ten) + ' ';
+      let cand = R.filter(e => txt.includes(' ' + nameKey(e.ten) + ' '));
+      if (cand.length !== 1) {
+        const lech1 = e => e.ma.length === x.ma.length && [...e.ma].filter((c, i) => c !== x.ma[i]).length === 1;
+        cand = R.filter(e => lech1(e) && giongTen(e.ten, (x.raw || x.ten).slice(0, e.ten.length + 6)) >= 0.5);
+        if (cand.length === 1) (x.kiem = x.kiem || []).push('mã gần giống — kiểm tra lại');
+      }
+      if (cand.length === 1) { x.maDoc = x.ma; x.ma = cand[0].ma; }
+    });
+    return list;
   }
   // aoa = sheet_to_json(header:1) của sheet có cột "Mã NV" + "TG vào" (+ "Điểm KPI trừ")
   function parseDiMuonSheet(aoa) {
@@ -284,5 +331,5 @@
     });
   }
 
-  root.KPI = { RULES, parseRoster, parseKpiFile, parsePdfText, compute, tsTrongKy, matchFile, nameKey, parseDiMuonText, parseDiMuonSheet, gopDiMuon, DIEM_DI_MUON, isKeToan, truPhep, xepLoai, normMa };
+  root.KPI = { RULES, parseRoster, parseKpiFile, parsePdfText, compute, tsTrongKy, matchFile, nameKey, parseDiMuonText, parseDiMuonSheet, gopDiMuon, ganMaDiMuon, giongTen, DIEM_DI_MUON, isKeToan, truPhep, xepLoai, normMa };
 })(typeof self !== 'undefined' ? self : window);
