@@ -162,6 +162,8 @@
     if (o.bcSheet) {
       const ws2 = chepSheet(o.bcSheet, wb, o.bcTen);
       if (o.bcDien && root.KPI_BC) { root.KPI_BC.dien(ws2, o.ky, o.bcDien.dem, o.bcDien.cau); wb.calcProperties.fullCalcOnLoad = true; }
+      // các sheet khác của file tổng hợp gốc (vd "Sheet1" — bảng mức thưởng) chép nguyên, đứng sau sheet BC như file gốc
+      (o.them || []).forEach(w => { if (!wb.getWorksheet(w.name)) chepSheet(w, wb); });
     }
     return wb;
   }
