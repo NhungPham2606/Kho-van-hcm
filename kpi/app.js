@@ -186,6 +186,7 @@
     const k = cur(), e = k ? archive[k] : null;
     $('rosterInfo').textContent = e && e.roster && e.roster.length ? `Kỳ ${kyLabel(k)} đang có ${e.roster.length} nhân viên.` : 'Chưa có danh sách nhân viên.';
     $('filesInfo').textContent = e && e.files ? `Kỳ ${kyLabel(k)} đã nạp ${e.files.length} file.` : '';
+    $('bcInfo').innerHTML = e && e.bc ? `✓ Kỳ ${kyLabel(k)} đã có sheet <b>${esc(e.bc.sheet)}</b> (từ "${esc(e.bc.file)}") — sẽ kèm khi Xuất Excel · <a href="#" data-bcbo="1">bỏ sheet này</a>` : (k ? `Kỳ ${kyLabel(k)} chưa có sheet BC — file Excel xuất ra chỉ có sheet VP.HCM.` : '');
     if (!has) return;
     $('tkChips').innerHTML = kys().map(x => `<button type="button" class="b sm${x === k ? ' pri' : ''}" data-ky="${x}">${kyLabel(x)}</button>`).join('');
     const lam = rows.filter(r => !r.ts), nop = lam.filter(r => r.nop).length, nts = rows.length - lam.length;
@@ -428,7 +429,7 @@
   }
   async function importRoster(file) {
     try {
-      const wb = XLSX.read(await readBuf(file), { type: 'array' });
+      const buf = await readBuf(file), wb = XLSX.read(buf, { type: 'array' });
       const r = K.parseRoster(XLSX, wb);
       // danh sách theo tháng ghi trong file; các kỳ sau tự chép danh sách này
       let k = r.thang ? `${r.nam}-${pad2(r.thang)}` : cur();
@@ -439,7 +440,10 @@
       r.list.forEach(x => { const o = cu[x.ma]; if (o && o.ts) x.ts = o.ts; if (o && o.tsOff) x.tsOff = true; });
       e.roster = r.list; sel = k; touch(k); carryTs(); startOpen = true; renderAll();
       const nts = r.list.filter(x => K.tsTrongKy(x.ts, k)).length;
-      note(`Đã nạp ${r.list.length} nhân viên từ "${esc(file.name)}"${r.thang ? ` (T${r.thang}/${r.nam})` : ''} làm danh sách cho kỳ <b>${kyLabel(k)}</b>${nts ? `, giữ dấu nghỉ thai sản của ${nts} người` : ''}. Giờ kéo thả các file KPIs của kỳ này vào ô ②.`, true);
+      const thongBao = `Đã nạp ${r.list.length} nhân viên từ "${esc(file.name)}"${r.thang ? ` (T${r.thang}/${r.nam})` : ''} làm danh sách cho kỳ <b>${kyLabel(k)}</b>${nts ? `, giữ dấu nghỉ thai sản của ${nts} người` : ''}. Giờ kéo thả các file KPIs của kỳ này vào ô ②.`;
+      note(thongBao, true);
+      // file tổng hợp đúng tháng của kỳ -> giữ luôn sheet "BC T… HCM" để kèm khi xuất
+      if (/\.xlsx$/i.test(file.name) && laTongHop(buf)) luuBC(buf, file.name, k, true).then(b => { if (b) note(`${thongBao}<br>Đã lưu kèm sheet <b>${esc(b.sheet)}</b> để có trong file Xuất Excel.`, true); }).catch(() => {});
     } catch (err) { note('File danh sách: ' + esc(err.message)); }
   }
   const note = (html, ok) => { msg($('startMsg'), html, ok); msg($('tkMsg'), html, ok); };
@@ -469,11 +473,12 @@
     const muon = files.filter(laAnh); files = files.filter(f => !laAnh(f));
     if (!files.length) { note(`Ảnh ${muon.map(f => '"' + esc(f.name || 'ảnh dán') + '"').join(', ')} được đưa sang tab <b>Trừ điểm đi muộn</b> (ô File KPIs chỉ nhận .xlsx / .pdf).`, true); sangDiMuon(muon); return; }
     note(`⏳ Đang đọc ${files.length} file…`, true);
-    const ok = [], bad = [];
+    const ok = [], bad = [], tongHop = [];
     for (const f of files) {
       let buf;
       try {
         buf = await readBuf(f);
+        if (/\.xlsx$/i.test(f.name) && laTongHop(buf)) { tongHop.push({ f, buf }); continue; }
         const p = /\.pdf$/i.test(f.name) ? await readPdf(buf, f.name) : K.parseKpiFile(XLSX, XLSX.read(buf, { type: 'array' }), f.name);
         ok.push(p);
       } catch (err) {
@@ -482,7 +487,15 @@
       }
     }
     if (muon.length) setTimeout(() => sangDiMuon(muon), 0);
-    const diMuonNote = muon.length ? `<br>ℹ ${muon.map(f => '"' + esc(f.name || 'ảnh dán') + '"').join(', ')} là danh sách đi muộn → đã đưa sang tab <b>Trừ điểm đi muộn</b>.` : '';
+    let diMuonNote = muon.length ? `<br>ℹ ${muon.map(f => '"' + esc(f.name || 'ảnh dán') + '"').join(', ')} là danh sách đi muộn → đã đưa sang tab <b>Trừ điểm đi muộn</b>.` : '';
+    for (const t of tongHop) {
+      const kk = cur();
+      if (!kk) { bad.push(`${esc(t.f.name)}: là file tổng hợp — tạo kỳ trước rồi thả lại để lấy sheet BC`); continue; }
+      try {
+        const r = await luuBC(t.buf, t.f.name, kk, false);
+        if (r) diMuonNote += `<br>ℹ "${esc(t.f.name)}" là file tổng hợp → đã lưu sheet <b>${esc(r.sheet)}</b> để kèm khi <b>Xuất Excel</b>${r.lech ? ` (⚠ sheet tháng ${kyLabel(r.lech)}, khác kỳ ${kyLabel(kk)})` : ''}. Danh sách nhân viên thì thả vào ô ①.`;
+      } catch (x) { bad.push(`${esc(t.f.name)}: không lấy được sheet BC (${esc(x.message || x)})`); }
+    }
     if (ok.length) {
       // kỳ = kỳ đang mở (file hay ghi nhầm tháng do chép mẫu tháng trước); chưa có kỳ nào thì lấy tháng ghi trong đa số file
       const kyFile = p => p.thang ? `${p.nam}-${pad2(p.thang)}` : '';
@@ -520,21 +533,100 @@
     if (tab() === 'di-muon' && !startOpen) napMuon(e.dataTransfer.files); else importFiles(e.dataTransfer.files);
   });
 
-  // ------------------------------------------------------------ xuất Excel theo mẫu "VP.HCM" (+ sheet Ký nhận) — trình bày ở xuat-excel.js
+  // ------------------------------------------------------------ sheet "BC Tm.yy HCM" (thống kê báo cáo Kế toán) — kèm nguyên vào file Excel xuất
+  // Lấy từ file tổng hợp tháng người dùng thả (ô ③, ô ② / thả bất kỳ đâu; ô ① nếu đúng tháng): tách riêng sheet thành file nhỏ,
+  // lưu ở repo kpi/bc/<kỳ>.xlsx + bản sao trong máy; archive[k].bc = {sheet, file, luc}.
+  const BC_RE = /^\s*BC\s*T\s*(\d{1,2})\s*[.\-\/_ ]\s*(\d{2,4})/i;
+  const loadExcelJS = () => window.ExcelJS ? Promise.resolve() : loadScript('https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js');
+  const bcKy = ten => { const m = String(ten || '').match(BC_RE); return m ? `${m[2].length === 2 ? 2000 + +m[2] : +m[2]}-${pad2(m[1])}` : ''; };
+  const bufB64 = buf => { const b = new Uint8Array(buf); let s = ''; for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode.apply(null, b.subarray(i, i + 0x8000)); return btoa(s); };
+  const b64Buf = s => Uint8Array.from(atob(String(s).replace(/\s/g, '')), c => c.charCodeAt(0)).buffer;
+  const bcCache = k => 'kvh-kpi-bc-' + k;
+  const laTongHop = buf => { try { return XLSX.read(buf, { type: 'array', bookSheets: true }).SheetNames.some(n => BC_RE.test(n)); } catch (e) { return false; } };
+  async function luuBC(buf, fileName, k, chiKhopKy) {
+    await loadExcelJS();
+    const src = new window.ExcelJS.Workbook(); await src.xlsx.load(buf);
+    const cac = src.worksheets.filter(w => BC_RE.test(w.name)); if (!cac.length) return null;
+    const ws = cac.find(w => bcKy(w.name) === k) || cac[0];
+    if (chiKhopKy && bcKy(ws.name) !== k) return null;
+    const out = new window.ExcelJS.Workbook(); window.KPI_XUAT.chepSheet(ws, out);
+    const b64 = bufB64(await out.xlsx.writeBuffer()), luc = new Date().toISOString();
+    try { localStorage.setItem(bcCache(k), JSON.stringify({ luc, b64 })); } catch (e) {}
+    const e = ensureKy(k); e.bc = { sheet: ws.name, file: fileName, luc }; touch(k);
+    let loiLuu = '';
+    if (token) {
+      const path = `/contents/${DIR}/bc/${k}.xlsx`;
+      try {
+        let sha; try { sha = (await gh(`${path}?ref=main&t=${Date.now()}`)).sha; } catch (x) { if (x.status !== 404) throw x; }
+        await gh(path, { method: 'PUT', body: JSON.stringify(Object.assign({ message: `KPIs ${k}: sheet ${ws.name} (tu web)`, content: b64, branch: 'main' }, sha ? { sha } : {})) });
+      } catch (x) { loiLuu = x.message || String(x); }
+    }
+    renderTop();
+    return { sheet: ws.name, lech: bcKy(ws.name) && bcKy(ws.name) !== k ? bcKy(ws.name) : '', loiLuu };
+  }
+  async function layBC(k) {
+    const bc = (archive[k] || {}).bc; if (!bc) return null;
+    let b64 = '';
+    try { const c = JSON.parse(localStorage.getItem(bcCache(k)) || 'null'); if (c && c.luc === bc.luc) b64 = c.b64; } catch (e) {}
+    if (!b64 && token) {
+      const r = await gh(`/contents/${DIR}/bc/${k}.xlsx?ref=main&t=${Date.now()}`);
+      b64 = String(r.content || '').replace(/\s/g, '');
+      try { localStorage.setItem(bcCache(k), JSON.stringify({ luc: bc.luc, b64 })); } catch (e) {}
+    }
+    if (!b64) return null;
+    await loadExcelJS();
+    const wb = new window.ExcelJS.Workbook(); await wb.xlsx.load(b64Buf(b64));
+    return wb.worksheets[0] || null;
+  }
+  async function boBC(k) {
+    const e = archive[k]; if (!e || !e.bc) return;
+    delete e.bc; try { localStorage.removeItem(bcCache(k)); } catch (x) {}
+    touch(k); renderTop();
+    if (token) {
+      const path = `/contents/${DIR}/bc/${k}.xlsx`;
+      try { const sha = (await gh(`${path}?ref=main&t=${Date.now()}`)).sha; await gh(path, { method: 'DELETE', body: JSON.stringify({ message: `KPIs ${k}: bo sheet BC (tu web)`, sha, branch: 'main' }) }); } catch (x) {}
+    }
+  }
+  const bcViDu = k => `BC T${+k.slice(5)}.${k.slice(2, 4)} HCM`;
+  async function napBC(file) {
+    const k = cur();
+    if (!k) { note('Chưa có kỳ nào — nạp danh sách nhân viên (ô ①) trước.'); return; }
+    if (!/\.xlsx$/i.test(file.name || '')) { note(`"${esc(file.name)}": cần file <b>.xlsx</b> có sheet "${bcViDu(k)}".`); return; }
+    note(`⏳ Đang lấy sheet BC từ "${esc(file.name)}"…`, true);
+    try {
+      const r = await luuBC(await readBuf(file), file.name, k, false);
+      if (!r) { note(`"${esc(file.name)}" không có sheet nào tên "BC T…" (vd "${bcViDu(k)}").`); return; }
+      note(`Đã lưu sheet <b>${esc(r.sheet)}</b> cho kỳ ${kyLabel(k)} — bấm <b>Xuất Excel</b> sẽ có kèm sheet này.${r.lech ? ` ⚠ Tên sheet là tháng ${kyLabel(r.lech)}, khác kỳ đang mở.` : ''}${r.loiLuu ? ` (Chưa lưu được lên hệ thống: ${esc(r.loiLuu)} — chỉ có trên máy này.)` : ''}`, !r.lech && !r.loiLuu);
+    } catch (err) { note('Không lấy được sheet BC: ' + esc(err.message || err)); }
+  }
+  wireZone($('zoneBC'), $('fileBC'), f => f && napBC(f));
+  document.addEventListener('click', e => {
+    if (!e.target.closest('[data-bcbo]')) return;
+    e.preventDefault();
+    const k = cur(), bc = k && (archive[k] || {}).bc;
+    if (bc && confirm(`Bỏ sheet "${bc.sheet}" khỏi kỳ ${kyLabel(k)}? (File Excel xuất ra sẽ không còn sheet này.)`)) boBC(k);
+  });
+
+  // ------------------------------------------------------------ xuất Excel theo mẫu "VP.HCM" (+ sheet "BC Tm.yy HCM" nếu đã thả) — trình bày ở xuat-excel.js
   $('tkExport').addEventListener('click', async () => {
     if (!rows) return;
     const k = cur(), y = +k.slice(0, 4), m = +k.slice(5), btn = $('tkExport');
     btn.disabled = true;
     try {
-      if (!window.ExcelJS) await loadScript('https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js');
+      await loadExcelJS();
       const hd = {}; (archive[k].roster || []).forEach(e => { hd[e.ma] = e.loai; });
-      const wb = window.KPI_XUAT.build(window.ExcelJS, { rows, ky: k, loaiHD: hd });
+      const coBC = !!(archive[k] || {}).bc; let bc = null, bcLoi = '';
+      if (coBC) { try { bc = await layBC(k); } catch (x) { bcLoi = x.message || String(x); } }
+      const wb = window.KPI_XUAT.build(window.ExcelJS, { rows, ky: k, loaiHD: hd, bcSheet: bc });
       const buf = await wb.xlsx.writeBuffer();
       const a = document.createElement('a');
       a.href = URL.createObjectURL(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
       a.download = `00 TỔNG HỢP THƯỞNG KPIS VP.HCM ${m}.${y}.xlsx`;
       document.body.appendChild(a); a.click();
       setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 3000);
+      msg($('tkMsg'), bc ? `Đã xuất file Excel (sheet VP.HCM + sheet <b>${esc(bc.name)}</b>).`
+        : coBC ? `Đã xuất file Excel nhưng <b>không lấy được sheet BC</b>${bcLoi ? ' (' + esc(bcLoi) + ')' : ''} — bấm <b>Nạp file KPI</b> và thả lại file tổng hợp vào ô ③.`
+        : `Đã xuất file Excel. Chưa kèm sheet "${bcViDu(k)}" — muốn kèm, bấm <b>Nạp file KPI</b> rồi thả file tổng hợp tháng này (có sheet đó) vào ô ③.`, !!bc);
     } catch (err) { msg($('tkMsg'), 'Không xuất được file Excel: ' + esc(err && err.message || err)); console.error(err); }
     finally { btn.disabled = false; }
   });

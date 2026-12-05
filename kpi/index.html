@@ -222,6 +222,14 @@
                 <input type="file" id="fileKpi" accept=".xlsx,.xls,.pdf" multiple hidden>
               </div>
             </div>
+            <div style="margin-top:12px">
+              <div class="tk-zone small" id="zoneBC" tabindex="0" role="button" style="padding:12px 16px">
+                <h4>③ Sheet "BC T… HCM" — thống kê báo cáo (tuỳ chọn)</h4>
+                <p>Thả <b>file tổng hợp tháng này</b> (.xlsx) có sheet "BC T11.26 HCM" — sheet này được chép nguyên (giữ định dạng, công thức) vào file khi bấm <b>Xuất Excel</b>.</p>
+              </div>
+              <input type="file" id="fileBC" accept=".xlsx" hidden>
+              <p class="muted" id="bcInfo" style="margin:6px 2px 0"></p>
+            </div>
             <div class="tk-row" style="margin-top:12px" id="startCancelRow" hidden><button class="b sm" type="button" id="startCancel">Đóng</button></div>
           </div>
         </div>
@@ -363,8 +371,8 @@
 <script src="../assets/layout.js?v=20261205a"></script>
 <script src="../cham-cong/engine.js?v=20261006h"></script>
 <script src="engine.js?v=20261205d"></script>
-<script src="xuat-excel.js?v=20261205a"></script>
-<script src="app.js?v=20261205e"></script>
+<script src="xuat-excel.js?v=20261205b"></script>
+<script src="app.js?v=20261205f"></script>
 <script src="quy.js?v=20261010b"></script>
 </body>
 </html>

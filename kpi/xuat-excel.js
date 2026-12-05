@@ -1,7 +1,7 @@
 // Xuất Excel KPIs tháng bằng ExcelJS (trình bày để in & ký):
 //   Sheet "VP.HCM"  : DANH SÁCH XÉT THƯỞNG KPIs theo mẫu "00 TỔNG HỢP THƯỞNG KPIS VP.HCM" — A4 ngang, vừa 1 trang bề ngang,
 //                     lặp dòng tiêu đề cột mỗi trang, tổng cộng + bằng chữ + khối chữ ký.
-//   Sheet "Ký nhận" : BẢNG KÝ NHẬN THƯỞNG — chỉ người có thưởng, cột Ký nhận rộng, A4 dọc.
+//   Sheet "BC Tm.yy HCM": thống kê báo cáo — chép nguyên (giữ định dạng) từ file tổng hợp người dùng đã thả (o.bcSheet), nếu có.
 // Ghi chú (cột Lý do): người nghỉ thai sản chỉ ghi "Thai sản" và tô màu cả dòng; nghỉ phép không bị trừ điểm thì không ghi.
 // Dùng được trong trình duyệt (window.KPI_XUAT) và Node (kiểm thử).
 (function (root) {
@@ -156,52 +156,35 @@
     ws.pageSetup.printTitlesRow = '6:6';
     ws.pageSetup.printArea = `A1:M${R + 7}`;
 
-    // ---------------------------------------------------------------- Sheet 2: Ký nhận
-    const kn = wb.addWorksheet('Ký nhận', {
-      pageSetup: { paperSize: 9, orientation: 'portrait', fitToPage: true, fitToWidth: 1, fitToHeight: 0, horizontalCentered: true,
-        margins: { left: 0.4, right: 0.35, top: 0.45, bottom: 0.55, header: 0.2, footer: 0.25 } },
-      headerFooter: { oddFooter: `&L&"${FONT},Italic"&9Bảng ký nhận thưởng KPIs tháng ${m}/${y}&R&"${FONT},Italic"&9Trang &P/&N` },
-      views: [{ state: 'frozen', ySplit: 6, showGridLines: false }]
-    });
-    kn.columns = [5, 9, 23, 8, 7.5, 13, 22, 22].map(width => ({ width }));
-    kn.mergeCells('A1:H1'); kn.getCell('A1').value = CONG_TY; st(kn.getCell('A1'), { font: { size: 12, bold: true } });
-    kn.mergeCells('A3:H3'); kn.getCell('A3').value = `BẢNG KÝ NHẬN THƯỞNG KPIs THÁNG ${m} NĂM ${y}`; st(kn.getCell('A3'), { font: { size: 16, bold: true }, al: { horizontal: 'center' } });
-    kn.mergeCells('A4:H4'); kn.getCell('A4').value = 'Bộ phận: Kế toán - Kho vận CN Hồ Chí Minh'; st(kn.getCell('A4'), { font: { size: 11, bold: true, italic: true }, al: { horizontal: 'center' } });
-    kn.getRow(1).height = 18; kn.getRow(2).height = 6; kn.getRow(3).height = 26; kn.getRow(4).height = 18; kn.getRow(5).height = 8;
-    const H2 = ['STT', 'Mã NV', 'Họ và tên', 'KV', 'Xếp loại', 'Số tiền thưởng (đ)', 'Ký nhận', 'Ghi chú'];
-    const h2 = kn.getRow(6); h2.height = 34;
-    H2.forEach((t, i) => { const c = h2.getCell(i + 1); c.value = t; st(c, { font: { bold: true }, al: { horizontal: 'center', wrapText: true }, b: BOX, f: MAU.head }); });
-    let Q = 7, s2 = 0, g2 = null;
-    const dau2 = Q, nhan = rows.filter(r => (Number(r.thuong) || 0) > 0);
-    nhan.forEach(r => {
-      if (r.group !== g2) {
-        g2 = r.group;
-        kn.mergeCells(Q, 1, Q, 8); const c = kn.getCell(Q, 1); c.value = g2 || '(Chưa có bộ phận)';
-        st(c, { font: { bold: true }, al: { horizontal: 'left', indent: 1 }, b: BOX, f: MAU.nhom }); kn.getRow(Q).height = 20; Q++;
-      }
-      s2++;
-      const row = kn.getRow(Q);
-      [s2, r.ma, r.ten, r.kv || '', r.loai, r.thuong, null, null].forEach((v, i) => {
-        const c = row.getCell(i + 1); c.value = v;
-        st(c, { font: i === 4 && MAU_LOAI[v] ? { bold: true, color: { argb: MAU_LOAI[v] } } : {}, al: { horizontal: [0, 1, 3, 4].includes(i) ? 'center' : i === 5 ? 'right' : 'left', wrapText: i === 2 }, b: BOX, z: i === 5 ? SO : undefined });
-      });
-      row.height = 30; Q++;
-    });
-    const cuoi2 = Q - 1;
-    kn.mergeCells(Q, 1, Q, 5); kn.getCell(Q, 1).value = `TỔNG CỘNG (${nhan.length} người)`;
-    st(kn.getCell(Q, 1), { font: { bold: true }, al: { horizontal: 'center' }, b: BOX, f: MAU.tong });
-    kn.getCell(Q, 6).value = { formula: `SUM(F${dau2}:F${Math.max(dau2, cuoi2)})`, result: tongThuong };
-    st(kn.getCell(Q, 6), { font: { bold: true }, al: { horizontal: 'right' }, b: BOX, f: MAU.tong, z: SO });
-    [7, 8].forEach(c => st(kn.getCell(Q, c), { b: BOX, f: MAU.tong }));
-    kn.getRow(Q).height = 22; Q++;
-    kn.mergeCells(Q, 1, Q, 8); kn.getCell(Q, 1).value = `Bằng chữ: ${docSo(tongThuong)}.`;
-    st(kn.getCell(Q, 1), { font: { bold: true, italic: true }, al: { horizontal: 'left' } }); kn.getRow(Q).height = 20; Q += 2;
-    chuKy(kn, Q, [[1, 3, 'Người lập biểu', nguoiLap], [4, 6, 'Giám đốc chi nhánh', giamDoc], [7, 7, 'P.TCKT', ''], [8, 8, 'Phòng TCHC', '']], [7, 8]);
-    kn.pageSetup.printTitlesRow = '6:6';
-    kn.pageSetup.printArea = `A1:H${Q + 7}`;
-
-    fontAll(ws, 13); fontAll(kn, 8);
+    fontAll(ws, 13);
+    // ---------------------------------------------------------------- Sheet 2: "BC Tm.yy HCM" (thống kê báo cáo) chép nguyên từ file người dùng thả
+    if (o.bcSheet) chepSheet(o.bcSheet, wb);
     return wb;
   }
-  root.KPI_XUAT = { build, docSo, lyDoIn };
+  // Chép 1 sheet ExcelJS (giá trị, công thức, định dạng, gộp ô, độ rộng cột, chiều cao dòng, khung cố định, cài đặt in)
+  // sang workbook khác — chỉ lấy vùng có dữ liệu (sheet gốc hay có hàng nghìn dòng trống đã định dạng).
+  const clone = v => v == null ? v : JSON.parse(JSON.stringify(v));
+  function chepSheet(src, wb, ten) {
+    let maxR = 0, maxC = 0;
+    src.eachRow((row, r) => row.eachCell((c, ci) => { if (c.value !== null && c.value !== undefined && c.value !== '') { maxR = Math.max(maxR, r); maxC = Math.max(maxC, ci); } }));
+    const gop = (src._merges ? Object.values(src._merges) : []).map(m => m.range).filter(Boolean);
+    gop.forEach(g => { const [a] = g.split(':'), x = src.getCell(a); if (x.row <= maxR && x.col <= maxC) { const e = src.getCell(g.split(':')[1] || a); maxR = Math.max(maxR, e.row); maxC = Math.max(maxC, e.col); } });
+    const ps = Object.assign({}, clone(src.pageSetup) || {}); delete ps.printArea; delete ps.printTitlesRow; delete ps.printTitlesColumn;
+    const ws = wb.addWorksheet(ten || src.name, { views: clone(src.views) || [], pageSetup: ps, properties: clone(src.properties) || {}, headerFooter: clone(src.headerFooter) || {} });
+    for (let c = 1; c <= maxC; c++) { const s = src.getColumn(c), d = ws.getColumn(c); if (s.width) d.width = s.width; if (s.hidden) d.hidden = true; }
+    for (let r = 1; r <= maxR; r++) {
+      const sr = src.getRow(r), dr = ws.getRow(r);
+      if (sr.height) dr.height = sr.height; if (sr.hidden) dr.hidden = true;
+      for (let c = 1; c <= maxC; c++) {
+        const s = sr.getCell(c), d = dr.getCell(c);
+        d.style = clone(s.style) || {};
+        if (s.isMerged && s.master !== s) continue;
+        const f = s.formula;
+        d.value = f ? { formula: f, result: s.result } : clone(s.value);
+      }
+    }
+    gop.forEach(g => { const [a, b] = g.split(':'), x = src.getCell(a), e = src.getCell(b || a); if (e.row <= maxR && e.col <= maxC && x.row <= maxR) ws.mergeCells(g); });
+    return ws;
+  }
+  root.KPI_XUAT = { build, docSo, lyDoIn, chepSheet };
 })(typeof window !== 'undefined' ? window : globalThis);
