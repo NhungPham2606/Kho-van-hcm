@@ -857,7 +857,7 @@
     const auto = {}, cuoi = {};
     cau.nv.forEach(n => {
       if (!n.ma) return; auto[n.ma] = {}; cuoi[n.ma] = {};
-      cau.cot.forEach(o => { const a = tu[n.ma] && tu[n.ma][o.c] ? tu[n.ma][o.c].size : 0, s = sua[n.ma + '|' + o.c]; auto[n.ma][o.c] = a; cuoi[n.ma][o.c] = s !== undefined ? s : a; });
+      cau.cot.forEach(o => { const sl = tu[n.ma] && tu[n.ma][o.c] ? tu[n.ma][o.c].size : 0, a = BCX.DEM_NGAY[o.loai] ? sl : Math.min(sl, 1), s = sua[n.ma + '|' + o.c]; auto[n.ma][o.c] = a; cuoi[n.ma][o.c] = s !== undefined ? s : a; });
     });
     return { auto, cuoi, canh };
   }
@@ -867,7 +867,7 @@
     const mk = bcMau(k), cau = bcCau(k), B = BCX.tuanCua(k);
     $('bcMau').innerHTML = (mk ? `Mẫu: sheet <b>${esc(archive[mk].bc.sheet)}</b>${mk !== k ? ` của kỳ ${kyLabel(mk)} — khi xuất đổi tên thành "${bcViDu(k)}"` : ''}. Khi bấm <b>Xuất Excel</b>, sheet này được đổi nhãn tuần theo ${kyLabel(k)}, xóa số cũ và điền số dưới đây.`
       : `<span class="tk-err" style="display:inline-block;margin:0">Chưa có sheet mẫu "${bcViDu(k)}" — bấm <b>Nạp file KPI</b> rồi thả file tổng hợp có sheet đó vào ô ③.</span>`)
-      + `<br>Tuần của ${kyLabel(k)}: ${B.map((b, i) => `<b>T${i + 1}</b> ${b.tu.slice(8)}/${b.tu.slice(5, 7)}–${b.den.slice(8)}/${b.den.slice(5, 7)}`).join(' · ')} <span class="src">(thứ 2 – thứ 7; tin gửi chủ nhật tính vào tuần vừa xong)</span>`;
+      + `<br>Tuần của ${kyLabel(k)}: ${B.map((b, i) => `<b>T${i + 1}</b> ${b.tu.slice(8)}/${b.tu.slice(5, 7)}–${b.den.slice(8)}/${b.den.slice(5, 7)}`).join(' · ')} <span class="src">(thứ 2 – thứ 7; tin gửi chủ nhật tính vào tuần vừa xong · báo cáo tuần gửi nhiều lần trong tuần vẫn tính 1, riêng thu tiền ngay / chấm công đếm theo số ngày gửi)</span>`;
     const nvs = cau ? cau.nv.filter(n => n.ma) : [], giu = $('bcNguoi').value;
     $('bcNguoi').innerHTML = '<option value="">— theo tên trong tin —</option>' + nvs.map(n => `<option value="${esc(n.ma)}">${esc(n.ten)}${n.bp ? ' · ' + esc(n.bp) : ''}</option>`).join('');
     $('bcNguoi').value = nvs.some(n => n.ma === giu) ? giu : '';

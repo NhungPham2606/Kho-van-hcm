@@ -30,6 +30,9 @@
     ['tonKho', 'BC tồn kho', /ton kho/, 'tồn kho'],
   ];
   const TEN_LOAI = {}, TU_KHOA = {}; LOAI.forEach(([k, t, , kw]) => { TEN_LOAI[k] = t; TU_KHOA[k] = kw; });
+  // Loại báo cáo NGÀY: đếm số ngày có gửi trong tuần (mẫu T10: thu tiền ngay 6/tuần, chấm công 2).
+  // Mọi loại khác là báo cáo TUẦN: gửi thứ 6 rồi gửi lại thứ 7 vẫn chỉ tính 1 cho tuần đó.
+  const DEM_NGAY = { thuTien: 1, chamCong: 1 };
   const chuanHoa = text => boDau(text).replace(/[_.]+/g, ' ').replace(/\s+/g, ' ');
   // từ khóa người dùng thêm: { loai: 'ctkm cnhcm, km hcm' } -> { loai: [RegExp] }
   const reThem = {};
@@ -402,7 +405,7 @@
     return out.sort((a, b) => a.y1 - b.y1);
   }
 
-  const api = { boDau, LOAI, TEN_LOAI, TU_KHOA, loaiCua, cacLoai, loaiCot, tuanCua, tuanSo, nhanTuan, ngayPhanCach, ngayTrongChu, tenKey, timNV, dongTen, tenTrongDong, timTrung, gopTin, docChu, txt, cauTruc, dien, timVien, timAvatar };
+  const api = { boDau, LOAI, TEN_LOAI, TU_KHOA, DEM_NGAY, loaiCua, cacLoai, loaiCot, tuanCua, tuanSo, nhanTuan, ngayPhanCach, ngayTrongChu, tenKey, timNV, dongTen, tenTrongDong, timTrung, gopTin, docChu, txt, cauTruc, dien, timVien, timAvatar };
   root.KPI_BC = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);
