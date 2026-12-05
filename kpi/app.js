@@ -216,7 +216,7 @@
         <td class="r">${r.nop ? fmtD(r.ban) : ''}</td><td class="r">${fmtD(r.tFile)}</td>
         <td class="r"><input class="cell${r.phepNguon === 'cc' ? ' cc' : ''}" type="number" min="0" step="0.5" data-f="phep" value="${esc(r.phep)}" title="${r.phepNguon === 'cc' ? 'Lấy từ bảng chấm công — gõ số khác để sửa tay' : 'Số ngày nghỉ phép'}"></td>
         <td class="r"><input class="cell" type="number" min="0" step="1" data-f="truKhac" value="${esc(r.truKhac)}" title="Điểm trừ khác"></td>
-        <td class="r"${r.tMuon ? ` title="Đi muộn ${r.muonLan} lần: ngày ${esc(r.muonNgay)} — sửa ở tab Trừ điểm đi muộn"` : ''}>${r.tMuon ? `<a href="#di-muon" class="muon">${fmtD(r.tMuon)}</a><div class="src">${r.muonLan} lần</div>` : ''}</td>
+        <td class="r"${r.tMuon ? ` title="Đi muộn ${r.muonLan} lần — ${esc(r.muonCT || r.muonNgay)} — sửa ở tab Trừ điểm đi muộn"` : ''}>${r.tMuon ? `<a href="#di-muon" class="muon">${fmtD(r.tMuon)}</a><div class="src">${r.muonLan} lần</div>` : ''}</td>
         <td class="r bold">${fmtD(r.tru)}</td><td class="r bold">${r.nop ? fmtD(r.conLai) : 0}</td><td class="r">${r.nop ? (r.pct * 100).toFixed(1).replace('.', ',') + '%' : '0%'}</td>
         <td><span class="xl ${r.loai}">${r.loai}</span></td><td class="r">${vnd(r.muc)}</td><td class="r money">${vnd(r.thuong)}</td>
         <td>${r.loai === 'TV1' ? 'TV' : r.loai === 'TV2' ? 'TV' : 'CT'}${r.loai === 'TV1' ? ' <span class="src">tháng đầu</span>' : ''}</td><td class="kv-badge">${esc(r.kv)}</td>
@@ -643,7 +643,7 @@
           if (!list) throw err || new Error('không đọc được');
         }
         if (!list.length) throw new Error(anh ? 'không đọc ra dòng nào có Mã NV + ngày giờ vào (ảnh mờ / bị cắt?) — thử chụp rõ hơn hoặc thả file Excel' : 'không có dòng nào có Mã NV + TG vào');
-        K.ganMaDiMuon(list, R);
+        K.ganMaDiMuon(list, R); K.suaDiemTongDiMuon(list);
         const co = new Set(dm.ds.flatMap(y => [muonKey(y.ma, y.ngay), y.maDoc ? muonKey(y.maDoc, y.ngay) : '']));
         let moi = 0;
         list.forEach(x => { if (co.has(muonKey(x.ma, x.ngay)) || (x.maDoc && co.has(muonKey(x.maDoc, x.ngay)))) return; co.add(muonKey(x.ma, x.ngay)); dm.ds.push(Object.assign({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6) }, x)); moi++; });
@@ -667,19 +667,26 @@
     const gop = K.gopDiMuon(ds.filter(x => byMa[x.ma])), ngoai = {};
     ds.filter(x => !byMa[x.ma] && !x.bo).forEach(x => { ngoai[x.ma] = ngoai[x.ma] || (x.ten || x.raw || x.ma); });
     const tong = Object.values(gop).reduce((s, o) => s + o.diem, 0);
+    const muc = K.mucDiMuon(ds.filter(x => byMa[x.ma])), gopAll = K.gopDiMuon(ds), dauNguoi = {};
     $('dmSum').innerHTML = !ds.length ? '' : `<div class="dm-sum"><b>Kỳ ${kyLabel(k)}:</b> ${ds.filter(x => !x.bo).length} lượt đi muộn · trừ <b>${fmtD(tong)}</b> điểm của <b>${Object.keys(gop).length}</b> người trong danh sách KPIs${Object.keys(gop).length ? ': ' + Object.keys(gop).map(m => `${esc(byMa[m].ten)} <b>−${fmtD(gop[m].diem)}</b> (${gop[m].lan} lần)`).join(', ') : ''}.`
       + (Object.keys(ngoai).length ? `<br><span class="muted">${Object.keys(ngoai).length} người không có trong danh sách KPIs VP.HCM của kỳ → không trừ: ${Object.keys(ngoai).map(m => `${esc(ngoai[m])} (${esc(m)})`).join(', ')}.</span>` : '') + '</div>';
     $('dmAnhBox').hidden = !muonAnh; if (muonAnh) $('dmAnh').src = muonAnh;
     $('dmXoa').hidden = !ds.length;
     $('dmBody').innerHTML = L.length ? L.map(x => {
-      const nv = byMa[x.ma], ghi = [!nv ? 'Không có trong danh sách KPIs — không trừ' : '', x.maDoc ? `Mã đọc được ${esc(x.maDoc)}, khớp theo họ tên` : '', x.diemDoan ? `Không đọc được điểm — để mặc định ${K.DIEM_DI_MUON}` : '', ...(x.kiem || []).map(v => '⚠ ' + esc(v))].filter(Boolean).join(' · ');
-      return `<tr class="${!nv || x.bo ? 'off' : ''}${nv && !x.bo && ((x.kiem || []).length || x.diemDoan) ? ' kiem' : ''}" data-id="${esc(x.id)}"><td style="text-align:center"><input type="checkbox" data-dm="bo"${x.bo ? '' : ' checked'} title="Tính trừ điểm lượt này"></td>
+      const nv = byMa[x.ma], lech = nv && !x.bo && Number(x.diem) !== muc;
+      const ghi = [!nv ? 'Không có trong danh sách KPIs — không trừ' : '', x.maDoc ? `Mã đọc được ${esc(x.maDoc)}, khớp theo họ tên` : '', x.diemDoan ? `Không đọc được điểm — để mặc định ${K.DIEM_DI_MUON}` : '',
+        lech ? `⚠ <b>Điểm lượt này ${esc(x.diem)}</b> khác mức thường ${muc}/lần — ô này là điểm của <b>1 lần</b> đi muộn, không phải cột "Tổng KPI trừ" trên ảnh` : '',
+        ...(x.kiem || []).map(v => '⚠ ' + esc(v))].filter(Boolean).join(' · ');
+      const g = gopAll[x.ma], dau = !dauNguoi[x.ma] && (dauNguoi[x.ma] = 1);
+      const tongNguoi = dau && g ? `<b>${fmtD(g.diem)}</b><div class="src">${g.lan} lần</div>` : '';
+      return `<tr class="${!nv || x.bo ? 'off' : ''}${nv && !x.bo && ((x.kiem || []).length || x.diemDoan || lech) ? ' kiem' : ''}" data-id="${esc(x.id)}"><td style="text-align:center"><input type="checkbox" data-dm="bo"${x.bo ? '' : ' checked'} title="Tính trừ điểm lượt này"></td>
         <td><input class="cell ma" data-dm="ma" value="${esc(x.ma)}"></td><td class="name">${nv ? esc(nv.ten) : '<span class="src">—</span>'}</td>
         <td style="white-space:normal;max-width:280px">${esc(x.ten ? x.ten + (x.bp ? ' · ' + x.bp : '') : x.raw)}</td>
         <td>${esc(x.ngay.slice(8, 10) + '/' + x.ngay.slice(5, 7) + '/' + x.ngay.slice(0, 4))}</td><td>${esc(x.gio)}</td>
         <td class="r"><input class="cell" type="number" min="0" step="5" data-dm="diem" value="${esc(x.diem)}"></td>
+        <td class="r">${tongNguoi}</td>
         <td style="white-space:normal;max-width:260px" class="src">${ghi}</td><td><button class="b sm del" type="button" data-dmxoa="1" title="Xóa dòng này">×</button></td></tr>`;
-    }).join('') : `<tr><td colspan="9" style="text-align:center;color:#9ca3af;padding:20px">Kỳ ${kyLabel(k)} chưa có danh sách đi muộn — thả ảnh chụp hoặc file Excel vào ô phía trên.</td></tr>`;
+    }).join('') : `<tr><td colspan="10" style="text-align:center;color:#9ca3af;padding:20px">Kỳ ${kyLabel(k)} chưa có danh sách đi muộn — thả ảnh chụp hoặc file Excel vào ô phía trên.</td></tr>`;
   }
   const dmZone = $('dmZone');
   dmZone.addEventListener('click', () => $('dmFile').click());
