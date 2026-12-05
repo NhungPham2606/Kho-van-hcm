@@ -84,7 +84,7 @@
   const kys = () => Object.keys(archive).sort().reverse();
   const cur = () => archive[sel] ? sel : (kys()[0] || '');
   let rows = null, startOpen = false;
-  const TABS = ['tong-hop', 'dashboard', 'file-kpi', 'danh-sach', 'cai-dat'];
+  const TABS = ['tong-hop', 'dashboard', 'file-kpi', 'di-muon', 'danh-sach', 'cai-dat'];
   const tab = () => TABS.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'tong-hop';
   // ---- ngày phép từ trang Chấm công (cột P của sheet tháng, theo Mã NV)
   const CC_LS = 'kvh-chamcong-v1', ccRemote = {};
@@ -123,10 +123,12 @@
     pullCC(k);
     const pc = phepCC(k); const sh = ccSheet(k);
     ccInfo = sh ? `Ngày phép lấy tự động từ bảng chấm công "${sh.ten}" (${Object.keys(pc).length} người có phép) — gõ số khác vào ô để sửa tay, xóa trống để lấy lại số từ chấm công.` : `Chưa có bảng chấm công tháng ${kyLabel(k)} (trang Chấm Công) — nhập ngày phép tay.`;
-    rows = K.compute(archive[k].roster || [], archive[k].files || [], archive[k].inputs || {}, k, pc);
+    rows = K.compute(archive[k].roster || [], archive[k].files || [], archive[k].inputs || {}, k, pc, muonCua(k));
   }
   // cho mục Tổng hợp quý: bảng đã tính của 1 kỳ đã lưu (cùng cách tính bảng tháng)
-  window.KPI_rowsOf = k => archive[k] ? K.compute(archive[k].roster || [], archive[k].files || [], archive[k].inputs || {}, k, phepCC(k)) : null;
+  window.KPI_rowsOf = k => archive[k] ? K.compute(archive[k].roster || [], archive[k].files || [], archive[k].inputs || {}, k, phepCC(k), muonCua(k)) : null;
+  // điểm trừ đi muộn của kỳ (tab "Trừ điểm đi muộn") -> { maNV: { lan, diem, ngay } }
+  function muonCua(k) { return K.gopDiMuon(((archive[k] || {}).diMuon || {}).ds); }
   const groupsOf = list => { const g = []; list.forEach(e => { if (!g.includes(e.group)) g.push(e.group); }); return g; };
   function filt(list) {
     const g = $('fGroup').value, q = $('fSearch').value.trim().toLowerCase();
@@ -207,13 +209,14 @@
     $('titleTH').innerHTML = `DANH SÁCH XÉT THƯỞNG KPIs THÁNG ${m} NĂM ${y}<br>Bộ phận: Kế toán - Kho vận CN Hồ Chí Minh`;
     const L = filt(rows); let html = '', stt = 0, g = null;
     L.forEach(r => {
-      if (r.group !== g) { g = r.group; html += `<tr class="grp"><td colspan="17">${esc(g || '(chưa có bộ phận)')}</td></tr>`; }
+      if (r.group !== g) { g = r.group; html += `<tr class="grp"><td colspan="18">${esc(g || '(chưa có bộ phận)')}</td></tr>`; }
       stt++;
       const tsO = archiveTs(r.ma) || {};
       html += `<tr class="${r.ts ? 'tsan' : r.nop ? '' : 'nonop'}" data-ma="${esc(r.ma)}"><td class="r">${stt}</td><td>${esc(r.ma)}</td><td class="name">${esc(r.ten)}${r.ts ? ' <span class="src">(nghỉ thai sản)</span>' : r.nop ? '' : ' <span class="src">(chưa nộp)</span>'}</td>
         <td class="r">${r.nop ? fmtD(r.ban) : ''}</td><td class="r">${fmtD(r.tFile)}</td>
         <td class="r"><input class="cell${r.phepNguon === 'cc' ? ' cc' : ''}" type="number" min="0" step="0.5" data-f="phep" value="${esc(r.phep)}" title="${r.phepNguon === 'cc' ? 'Lấy từ bảng chấm công — gõ số khác để sửa tay' : 'Số ngày nghỉ phép'}"></td>
         <td class="r"><input class="cell" type="number" min="0" step="1" data-f="truKhac" value="${esc(r.truKhac)}" title="Điểm trừ khác"></td>
+        <td class="r"${r.tMuon ? ` title="Đi muộn ${r.muonLan} lần: ngày ${esc(r.muonNgay)} — sửa ở tab Trừ điểm đi muộn"` : ''}>${r.tMuon ? `<a href="#di-muon" class="muon">${fmtD(r.tMuon)}</a><div class="src">${r.muonLan} lần</div>` : ''}</td>
         <td class="r bold">${fmtD(r.tru)}</td><td class="r bold">${r.nop ? fmtD(r.conLai) : 0}</td><td class="r">${r.nop ? (r.pct * 100).toFixed(1).replace('.', ',') + '%' : '0%'}</td>
         <td><span class="xl ${r.loai}">${r.loai}</span></td><td class="r">${vnd(r.muc)}</td><td class="r money">${vnd(r.thuong)}</td>
         <td>${r.loai === 'TV1' ? 'TV' : r.loai === 'TV2' ? 'TV' : 'CT'}${r.loai === 'TV1' ? ' <span class="src">tháng đầu</span>' : ''}</td><td class="kv-badge">${esc(r.kv)}</td>
@@ -221,10 +224,10 @@
           <span class="ts-d">từ <input class="cell d" type="date" data-ts="tu" value="${esc(tsO.tu || '')}"></span><span class="ts-d">đến <input class="cell d" type="date" data-ts="den" value="${esc(tsO.den || '')}" title="Ngày đi làm lại — bỏ trống nếu chưa biết"></span>` : ''}</td>
         <td><input class="cell txt" type="text" data-f="lyDo" value="${esc(r.lyDoKhac)}" placeholder="${r.ts ? 'Nghỉ thai sản – không tính thưởng' : 'Lý do trừ khác…'}" title="${esc(r.lyDo)}"></td></tr>`;
     });
-    $('thBody').innerHTML = html || '<tr><td colspan="17" style="text-align:center;color:#9ca3af;padding:20px">Chưa có nhân viên — nạp file tổng hợp tháng trước ở bước ①</td></tr>';
-    $('thFoot').innerHTML = `<td colspan="12">Tổng cộng (${L.length} nhân viên)</td><td class="r">${vnd(L.reduce((s, r) => s + r.thuong, 0))}</td><td colspan="4"></td>`;
+    $('thBody').innerHTML = html || '<tr><td colspan="18" style="text-align:center;color:#9ca3af;padding:20px">Chưa có nhân viên — nạp file tổng hợp tháng trước ở bước ①</td></tr>';
+    $('thFoot').innerHTML = `<td colspan="13">Tổng cộng (${L.length} nhân viên)</td><td class="r">${vnd(L.reduce((s, r) => s + r.thuong, 0))}</td><td colspan="4"></td>`;
     // ô "Trạng thái" (fix loai text) — hiển thị đúng loại
-    L.forEach(r => { const tr = $('thBody').querySelector(`tr[data-ma="${CSS.escape(r.ma)}"] td:nth-child(11) .xl`); if (tr) { tr.className = 'xl ' + r.loai; tr.textContent = r.loai; } });
+    L.forEach(r => { const tr = $('thBody').querySelector(`tr[data-ma="${CSS.escape(r.ma)}"] td:nth-child(12) .xl`); if (tr) { tr.className = 'xl ' + r.loai; tr.textContent = r.loai; } });
   }
   function bars(list, colorOf) {
     const max = Math.max(1, ...list.map(r => r.v));
@@ -282,7 +285,7 @@
     const gv = $('fGroup').value, G = groupsOf(archive[cur()].roster || []);
     $('fGroup').innerHTML = '<option value="">Tất cả bộ phận</option>' + G.map(g => `<option value="${esc(g)}">${esc(g)}</option>`).join('');
     $('fGroup').value = G.includes(gv) ? gv : '';
-    renderStats(); renderTH(); renderDash(); renderFiles(); renderRoster(); renderTabs();
+    renderStats(); renderTH(); renderDash(); renderFiles(); renderMuon(); renderRoster(); renderTabs();
     window.dispatchEvent(new Event('kpi:render'));
   }
   const refilter = () => { renderStats(); renderTH(); renderDash(); };
@@ -576,6 +579,120 @@
   }
   $('tkSnap').addEventListener('click', () => snap(false));
   $('tkSnapCopy').addEventListener('click', () => snap(true));
+
+  // ------------------------------------------------------------ tab "Trừ điểm đi muộn"
+  // Thả ảnh chụp bảng "DANH SÁCH ĐI MUỘN THÁNG m/yyyy" (đọc chữ bằng tesseract.js, như PDF không có lớp chữ) hoặc file Excel đó.
+  // Mỗi lượt = 1 dòng {id, ma, maDoc?, raw, ten, bp, ngay, gio, diem, diemDoan?, bo?} trong archive[k].diMuon.ds; thả thêm ảnh thì gộp, dòng trùng (cùng mã + ngày) bỏ qua.
+  let muonAnh = '', muonDang = false;
+  async function anhOcr(file) {
+    const url = URL.createObjectURL(file);
+    const img = await new Promise((ok, bad) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => bad(new Error('không mở được ảnh')); i.src = url; });
+    const sc = Math.max(1, Math.min(4, 3200 / img.naturalWidth));
+    const c = document.createElement('canvas'); c.width = Math.round(img.naturalWidth * sc); c.height = Math.round(img.naturalHeight * sc);
+    const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.imageSmoothingQuality = 'high'; g.drawImage(img, 0, 0, c.width, c.height);
+    xoaKeBang(c);
+    if (!window.Tesseract) await loadScript('https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js');
+    const worker = await window.Tesseract.createWorker('vie', 1);
+    try { await worker.setParameters({ tessedit_pageseg_mode: '6' }); const { data } = await worker.recognize(c); muonAnh = url; return data.text; }
+    finally { await worker.terminate(); }
+  }
+  const muonKey = (ma, ngay) => ma + '|' + ngay;
+  // mã đọc sai (ảnh mờ) mà dòng có đúng họ tên 1 người trong danh sách KPIs -> lấy mã người đó
+  function ganTheoTen(list, R) {
+    list.forEach(x => {
+      if (R.some(e => e.ma === x.ma)) return;
+      const txt = ' ' + K.nameKey(x.raw || x.ten) + ' ';
+      const cand = R.filter(e => e.ten && txt.includes(' ' + K.nameKey(e.ten) + ' '));
+      if (cand.length === 1) { x.maDoc = x.ma; x.ma = cand[0].ma; }
+    });
+  }
+  async function napMuon(files) {
+    const k = cur(); if (!k || muonDang) return;
+    const arr = [...(files || [])].filter(f => /^image\//.test(f.type) || /\.(png|jpe?g|webp|bmp|gif|xlsx|xls)$/i.test(f.name));
+    if (!arr.length) { msg($('dmMsg'), 'Chỉ nhận ảnh (png, jpg, webp…) hoặc file Excel danh sách đi muộn.'); return; }
+    muonDang = true;
+    const e = archive[k], dm = e.diMuon || (e.diMuon = { ds: [], nguon: [] }), R = e.roster || [];
+    const kq = [], loi = [];
+    for (let i = 0; i < arr.length; i++) {
+      const f = arr[i], anh = !/\.(xlsx|xls)$/i.test(f.name);
+      msg($('dmMsg'), `⏳ Đang đọc ${anh ? 'ảnh' : 'file'} ${i + 1}/${arr.length}: <b>${esc(f.name || 'ảnh dán')}</b>${anh ? ' — lần đầu cần tải bộ nhận dạng chữ, khoảng 10–30 giây…' : '…'}`, true);
+      try {
+        let list;
+        if (anh) list = K.parseDiMuonText(await anhOcr(f));
+        else {
+          const wb = XLSX.read(await readBuf(f), { type: 'array', cellDates: true }); list = null; let err = null;
+          for (const n of wb.SheetNames) { try { list = K.parseDiMuonSheet(XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, raw: true, defval: null })); if (list.length) break; } catch (x) { err = x; } }
+          if (!list) throw err || new Error('không đọc được');
+        }
+        if (!list.length) throw new Error(anh ? 'không đọc ra dòng nào có Mã NV + ngày giờ vào (ảnh mờ / bị cắt?) — thử chụp rõ hơn hoặc thả file Excel' : 'không có dòng nào có Mã NV + TG vào');
+        ganTheoTen(list, R);
+        const co = new Set(dm.ds.flatMap(y => [muonKey(y.ma, y.ngay), y.maDoc ? muonKey(y.maDoc, y.ngay) : '']));
+        let moi = 0;
+        list.forEach(x => { if (co.has(muonKey(x.ma, x.ngay)) || (x.maDoc && co.has(muonKey(x.maDoc, x.ngay)))) return; co.add(muonKey(x.ma, x.ngay)); dm.ds.push(Object.assign({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6) }, x)); moi++; });
+        dm.nguon.push({ file: f.name || 'ảnh dán', luc: new Date().toISOString(), n: list.length, moi });
+        kq.push({ f: f.name || 'ảnh dán', n: list.length, moi, diem: list.reduce((s, x) => s + x.diem, 0), thang: [...new Set(list.map(x => x.ngay.slice(0, 7)))] });
+      } catch (x) { loi.push(`${esc(f.name || 'ảnh dán')}: ${esc(x.message || x)}`); }
+    }
+    muonDang = false;
+    if (kq.length) touch(k);
+    const lech = [...new Set(kq.flatMap(x => x.thang))].filter(t => t !== k);
+    msg($('dmMsg'), kq.map(x => `✓ <b>${esc(x.f)}</b>: đọc được <b>${x.n}</b> lượt đi muộn (tổng ${x.diem} điểm)${x.moi < x.n ? ` — ${x.n - x.moi} lượt đã có từ trước, bỏ qua` : ''}.`).join('<br>')
+      + (kq.length ? '<br>So từng dòng với ảnh / file gốc bên dưới; sai thì sửa ô <b>Mã NV</b> / <b>Điểm trừ</b>, bỏ tick để không trừ.' : '')
+      + (lech.length ? `<br>⚠ Có ngày thuộc tháng ${lech.map(t => kyLabel(t)).join(', ')} — khác kỳ đang mở (${kyLabel(k)}). Nếu thả nhầm kỳ, bấm "Xóa danh sách" rồi chọn đúng kỳ trước khi thả.` : '')
+      + (loi.length ? `<br>❌ Không đọc được: ${loi.join('<br>')}` : ''), !loi.length && !lech.length);
+    renderAll();
+  }
+  function renderMuon() {
+    const k = cur(), e = archive[k] || {}, ds = (e.diMuon || {}).ds || [], R = e.roster || [];
+    const byMa = {}; R.forEach(r => { byMa[r.ma] = r; });
+    const L = ds.slice().sort((a, b) => (byMa[b.ma] ? 1 : 0) - (byMa[a.ma] ? 1 : 0) || a.ma.localeCompare(b.ma) || (a.ngay + a.gio).localeCompare(b.ngay + b.gio));
+    const gop = K.gopDiMuon(ds.filter(x => byMa[x.ma])), ngoai = {};
+    ds.filter(x => !byMa[x.ma] && !x.bo).forEach(x => { ngoai[x.ma] = ngoai[x.ma] || (x.ten || x.raw || x.ma); });
+    const tong = Object.values(gop).reduce((s, o) => s + o.diem, 0);
+    $('dmSum').innerHTML = !ds.length ? '' : `<div class="dm-sum"><b>Kỳ ${kyLabel(k)}:</b> ${ds.filter(x => !x.bo).length} lượt đi muộn · trừ <b>${fmtD(tong)}</b> điểm của <b>${Object.keys(gop).length}</b> người trong danh sách KPIs${Object.keys(gop).length ? ': ' + Object.keys(gop).map(m => `${esc(byMa[m].ten)} <b>−${fmtD(gop[m].diem)}</b> (${gop[m].lan} lần)`).join(', ') : ''}.`
+      + (Object.keys(ngoai).length ? `<br><span class="muted">${Object.keys(ngoai).length} người không có trong danh sách KPIs VP.HCM của kỳ → không trừ: ${Object.keys(ngoai).map(m => `${esc(ngoai[m])} (${esc(m)})`).join(', ')}.</span>` : '') + '</div>';
+    $('dmAnhBox').hidden = !muonAnh; if (muonAnh) $('dmAnh').src = muonAnh;
+    $('dmXoa').hidden = !ds.length;
+    $('dmBody').innerHTML = L.length ? L.map(x => {
+      const nv = byMa[x.ma], ghi = [!nv ? 'Không có trong danh sách KPIs — không trừ' : '', x.maDoc ? `Mã đọc được ${esc(x.maDoc)}, khớp theo họ tên` : '', x.diemDoan ? `Không đọc được điểm — để mặc định ${K.DIEM_DI_MUON}` : ''].filter(Boolean).join(' · ');
+      return `<tr class="${!nv || x.bo ? 'off' : ''}" data-id="${esc(x.id)}"><td style="text-align:center"><input type="checkbox" data-dm="bo"${x.bo ? '' : ' checked'} title="Tính trừ điểm lượt này"></td>
+        <td><input class="cell ma" data-dm="ma" value="${esc(x.ma)}"></td><td class="name">${nv ? esc(nv.ten) : '<span class="src">—</span>'}</td>
+        <td style="white-space:normal;max-width:280px">${esc(x.ten ? x.ten + (x.bp ? ' · ' + x.bp : '') : x.raw)}</td>
+        <td>${esc(x.ngay.slice(8, 10) + '/' + x.ngay.slice(5, 7) + '/' + x.ngay.slice(0, 4))}</td><td>${esc(x.gio)}</td>
+        <td class="r"><input class="cell" type="number" min="0" step="5" data-dm="diem" value="${esc(x.diem)}"></td>
+        <td style="white-space:normal;max-width:260px" class="src">${ghi}</td><td><button class="b sm del" type="button" data-dmxoa="1" title="Xóa dòng này">×</button></td></tr>`;
+    }).join('') : `<tr><td colspan="9" style="text-align:center;color:#9ca3af;padding:20px">Kỳ ${kyLabel(k)} chưa có danh sách đi muộn — thả ảnh chụp hoặc file Excel vào ô phía trên.</td></tr>`;
+  }
+  const dmZone = $('dmZone');
+  dmZone.addEventListener('click', () => $('dmFile').click());
+  dmZone.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('dmFile').click(); } });
+  dmZone.addEventListener('dragover', e => { e.preventDefault(); dmZone.classList.add('drag'); });
+  dmZone.addEventListener('dragleave', () => dmZone.classList.remove('drag'));
+  dmZone.addEventListener('drop', e => { e.preventDefault(); dmZone.classList.remove('drag'); napMuon(e.dataTransfer.files); });
+  $('dmFile').addEventListener('change', () => { napMuon($('dmFile').files); $('dmFile').value = ''; });
+  // dán ảnh chụp màn hình (Ctrl+V) khi đang mở tab này
+  document.addEventListener('paste', e => {
+    if (tab() !== 'di-muon' || !cur() || /^(INPUT|TEXTAREA)$/.test((document.activeElement || {}).tagName || '')) return;
+    const fs = [...((e.clipboardData || {}).items || [])].filter(it => it.kind === 'file' && /^image\//.test(it.type)).map(it => it.getAsFile()).filter(Boolean);
+    if (fs.length) { e.preventDefault(); napMuon(fs); }
+  });
+  $('dmBody').addEventListener('change', e => {
+    const t = e.target.closest('[data-dm]'); if (!t) return;
+    const k = cur(), x = ((archive[k].diMuon || {}).ds || []).find(v => v.id === t.closest('tr').dataset.id); if (!x) return;
+    if (t.dataset.dm === 'bo') x.bo = !t.checked;
+    else if (t.dataset.dm === 'ma') { const v = t.value.replace(/\D/g, ''); x.ma = v.length && v.length < 6 ? v.padStart(6, '0') : v; delete x.maDoc; }
+    else if (t.dataset.dm === 'diem') { x.diem = Math.max(0, Number(t.value) || 0); delete x.diemDoan; }
+    touch(k); renderAll();
+  });
+  $('dmBody').addEventListener('click', e => {
+    if (!e.target.closest('[data-dmxoa]')) return;
+    const k = cur(), id = e.target.closest('tr').dataset.id;
+    archive[k].diMuon.ds = archive[k].diMuon.ds.filter(v => v.id !== id); touch(k); renderAll();
+  });
+  $('dmXoa').addEventListener('click', () => {
+    const k = cur(); if (!confirm(`Xóa toàn bộ danh sách đi muộn của kỳ ${kyLabel(k)}? (Điểm trừ đi muộn trên bảng tổng hợp sẽ về 0.)`)) return;
+    delete archive[k].diMuon; muonAnh = ''; msg($('dmMsg'), ''); touch(k); renderAll();
+  });
 
   if (location.hash === '#nap-du-lieu') startOpen = true;
   if (!token) carryTs();

@@ -60,6 +60,12 @@
   .tk .tk-zone:hover, .tk .tk-zone.drag { border-color: #1a56db; background: #eff6ff; }
   .tk .tk-zone svg { width: 36px; height: 36px; margin-bottom: 10px; }
   .tk .tk-zone h4 { margin: 0 0 6px; font-size: 14px; font-weight: 600; color: #374151; }
+  .tk .dm-grid { display: grid; grid-template-columns: minmax(300px, 1fr) minmax(300px, 1fr); gap: 16px; align-items: start; }
+  .tk .dm-grid #dmAnh { max-width: 100%; border: 1px solid #e5e7eb; border-radius: 6px; }
+  .tk .dm-sum { margin-top: 12px; padding: 10px 14px; background: #f8fafc; border: 1px solid #e5e7eb; border-radius: 8px; font-size: 12px; line-height: 1.7; }
+  .tk table.dt input.cell.ma { width: 78px; text-align: left; }
+  .tk table.dt a.muon { color: #b91c1c; font-weight: 700; text-decoration: none; }
+  @media (max-width: 1000px) { .tk .dm-grid { grid-template-columns: 1fr; } }
   .tk .tk-zone p { margin: 0 auto; font-size: 12px; color: #6b7280; max-width: 720px; line-height: 1.6; }
   .tk .tk-form { display: flex; gap: 8px; flex-wrap: wrap; align-items: flex-end; margin-bottom: 16px; padding: 12px; background: #f9fafb; border-radius: 8px; }
   .tk .tk-form .f { display: flex; flex-direction: column; gap: 4px; font-size: 11px; color: #6b7280; }
@@ -266,6 +272,7 @@
                 <a class="b sm" href="#tong-hop" data-tab="tong-hop">Bảng tổng hợp</a>
                 <a class="b sm" href="#dashboard" data-tab="dashboard">Dashboard</a>
                 <a class="b sm" href="#file-kpi" data-tab="file-kpi">File KPIs đã nạp</a>
+                <a class="b sm" href="#di-muon" data-tab="di-muon">Trừ điểm đi muộn</a>
                 <a class="b sm" href="#danh-sach" data-tab="danh-sach">Danh sách NV</a>
                 <a class="b sm" href="#cai-dat" data-tab="cai-dat">Quy tắc</a>
                 <a class="b sm" href="#tong-hop-quy">Tổng hợp quý</a>
@@ -278,10 +285,10 @@
 
             <div data-pane="tong-hop">
               <div class="rep-title" id="titleTH"></div>
-              <div class="pick-bar no-snap"><span>Nhập <b>ngày phép</b> (≤ 1,5 ngày không trừ; từ 2 ngày trừ 5 điểm/ngày, nửa ngày làm tròn lên), <b>trừ khác</b> và <b>lý do</b> ngay trên bảng — tự lưu.</span><span class="muted">Điểm ban đầu và điểm trừ trong file lấy tự động từ file KPIs.</span><span id="ccInfo" style="color:#075985"></span></div>
+              <div class="pick-bar no-snap"><span>Nhập <b>ngày phép</b> (≤ 1,5 ngày không trừ; từ 2 ngày trừ 5 điểm/ngày, nửa ngày làm tròn lên), <b>trừ khác</b> và <b>lý do</b> ngay trên bảng — tự lưu. Cột <b>Đi muộn</b> lấy từ tab Trừ điểm đi muộn.</span><span class="muted">Điểm ban đầu và điểm trừ trong file lấy tự động từ file KPIs.</span><span id="ccInfo" style="color:#075985"></span></div>
               <div class="tw"><table class="dt" id="thTable"><thead><tr>
                 <th class="r">STT</th><th>Mã NV</th><th style="min-width:170px">Họ và tên</th><th class="r">Điểm đánh giá<br>ban đầu</th>
-                <th class="r">Trừ trong<br>file</th><th class="r no-snap-col">Ngày<br>phép</th><th class="r no-snap-col">Trừ<br>khác</th><th class="r">Điểm trừ</th>
+                <th class="r">Trừ trong<br>file</th><th class="r no-snap-col">Ngày<br>phép</th><th class="r no-snap-col">Trừ<br>khác</th><th class="r">Đi<br>muộn</th><th class="r">Điểm trừ</th>
                 <th class="r">Tổng điểm<br>còn lại</th><th class="r">Tổng chỉ tiêu<br>đánh giá (%)</th><th>Xếp loại</th><th class="r">Mức thưởng</th><th class="r">Tổng thưởng</th>
                 <th>Ghi chú</th><th>KV</th><th style="min-width:120px">Nghỉ thai sản</th><th style="min-width:220px">Lý do điểm trừ</th></tr></thead>
                 <tbody id="thBody"></tbody><tfoot><tr id="thFoot"></tr></tfoot></table></div>
@@ -294,6 +301,26 @@
                 <div id="unmatched"></div>
                 <div class="tw"><table class="dt"><thead><tr><th>File</th><th>Loại</th><th>Mã NV</th><th>Họ tên (trong file)</th><th>Kỳ</th><th class="r">Tổng điểm</th><th class="r">Trừ trong file</th><th>Khớp danh sách</th><th></th></tr></thead><tbody id="fileBody"></tbody></table></div>
               </div>
+            </div>
+
+            <div data-pane="di-muon" hidden>
+              <div class="tk-card-body">
+                <div class="dm-grid">
+                  <div>
+                    <div class="tk-zone small" id="dmZone" tabindex="0" role="button" aria-label="Thả ảnh hoặc file danh sách đi muộn">
+                      <h4>Thả ảnh chụp "Danh sách đi muộn" hoặc file Excel vào đây</h4>
+                      <p>Hoặc mở tab này rồi bấm <b>Ctrl + V</b> để dán ảnh chụp màn hình. Trang đọc từng dòng: <b>Mã NV · ngày giờ vào · Điểm KPI trừ</b>; người có trong danh sách KPIs của kỳ bị trừ vào cột <b>Đi muộn</b> ở Bảng tổng hợp (cộng vào Điểm trừ + Lý do, ra cả file Excel).
+                        Danh sách dài chụp thành nhiều ảnh thì thả lần lượt — dòng trùng tự bỏ qua.</p>
+                    </div>
+                    <input type="file" id="dmFile" accept="image/*,.xlsx,.xls" multiple hidden>
+                    <div id="dmMsg"></div>
+                    <div id="dmSum"></div>
+                  </div>
+                  <div id="dmAnhBox" hidden><div class="muted" style="margin-bottom:4px">Ảnh vừa thả — so với bảng bên dưới:</div><img id="dmAnh" alt="Ảnh danh sách đi muộn vừa thả"></div>
+                </div>
+              </div>
+              <div class="tw"><table class="dt"><thead><tr><th>Trừ</th><th>Mã NV</th><th>Họ tên (DS KPIs)</th><th>Đọc được trên ảnh / file</th><th>Ngày</th><th>Giờ vào</th><th class="r">Điểm trừ</th><th>Ghi chú</th><th></th></tr></thead><tbody id="dmBody"></tbody></table></div>
+              <div class="tk-card-body"><button class="b sm del" type="button" id="dmXoa" hidden>Xóa danh sách đi muộn kỳ này</button></div>
             </div>
 
             <div data-pane="danh-sach" hidden>
@@ -331,11 +358,11 @@
     <footer class="site-foot">Kho vận HCM · Trang nội bộ. File được đọc trong trình duyệt; kết quả theo kỳ lưu trong kho riêng tư của Kho vận HCM trên GitHub (khi đã kết nối).</footer>
   </div>
 </div>
-<script src="../assets/flows.js?v=20261204a"></script>
+<script src="../assets/flows.js?v=20261205a"></script>
 <script src="../assets/layout.js?v=20261010a"></script>
 <script src="../cham-cong/engine.js?v=20261006h"></script>
-<script src="engine.js?v=20261109a"></script>
-<script src="app.js?v=20261109a"></script>
+<script src="engine.js?v=20261205a"></script>
+<script src="app.js?v=20261205a"></script>
 <script src="quy.js?v=20261010b"></script>
 </body>
 </html>

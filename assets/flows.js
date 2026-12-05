@@ -118,6 +118,7 @@ window.KVH_MENU = [
       { ten: 'Tổng hợp quý', href: 'kpi/#tong-hop-quy' },
       { ten: 'Dashboard', href: 'kpi/#dashboard' },
       { ten: 'File KPIs đã nạp', href: 'kpi/#file-kpi' },
+      { ten: 'Trừ điểm đi muộn', href: 'kpi/#di-muon' },
       { ten: 'Danh sách NV', href: 'kpi/#danh-sach' },
       { ten: 'Nạp file', href: 'kpi/#nap-du-lieu' },
       { ten: 'Quy tắc', href: 'kpi/#cai-dat' },

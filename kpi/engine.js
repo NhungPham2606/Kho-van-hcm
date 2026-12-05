@@ -195,7 +195,64 @@
 
   // roster + files + inputs -> bảng kết quả
   // phepCC: { maNV: { so, ngay } } lấy từ bảng chấm công cùng tháng; số nhập tay (inputs.phep) được ưu tiên
-  function compute(roster, files, inputs, ky, phepCC) {
+  // ---- danh sách ĐI MUỘN (ảnh chụp bảng -> chữ nhận dạng, hoặc file Excel) -> [{ma, raw, ten, bp, ngay, gio, diem, diemDoan}]
+  const pad2 = n => String(n).padStart(2, '0');
+  const fold = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase();
+  const DIEM_DI_MUON = 50; // khi không đọc được điểm trên dòng (mẫu tháng 11/2026: 50 điểm / lần)
+  function parseDiMuonText(text) {
+    const out = [], seen = {};
+    String(text || '').split(/\r?\n/).forEach(line => {
+      const mMa = line.match(/(?:^|\D)(0\d{5})(?!\d)/); if (!mMa) return;
+      const mD = line.match(/(20\d{2})\s*[-./]\s*(\d{1,2})\s*[-./]\s*(\d{1,2})/); if (!mD || mD.index < mMa.index) return;
+      const ngay = `${mD[1]}-${pad2(mD[2])}-${pad2(mD[3])}`;
+      const sau = line.slice(mD.index + mD[0].length);
+      const mG = sau.match(/^\s*(\d{1,2})\s*[:.]?\s*(\d{2})(?:\s*[:.]?\s*(\d{2}))?/);
+      const gio = mG ? `${pad2(mG[1])}:${mG[2]}${mG[3] ? ':' + mG[3] : ''}` : '';
+      const mDiem = fold(mG ? sau.slice(mG[0].length) : sau).match(/(\d{1,3})\s*d/);
+      const diem = mDiem && +mDiem[1] > 0 && +mDiem[1] <= 500 ? +mDiem[1] : null;
+      const raw = line.slice(mMa.index + mMa[0].length, mD.index).replace(/\s*HCM\s*-.*$/i, '').replace(/^[^\p{L}]+/u, '').replace(/[^\p{L}\d)]+$/u, '').trim();
+      const key = mMa[1] + '|' + ngay + '|' + gio;
+      if (seen[key]) return; seen[key] = 1;
+      out.push({ ma: mMa[1], raw, ten: '', bp: '', ngay, gio, diem: diem == null ? DIEM_DI_MUON : diem, diemDoan: diem == null });
+    });
+    return out;
+  }
+  // aoa = sheet_to_json(header:1) của sheet có cột "Mã NV" + "TG vào" (+ "Điểm KPI trừ")
+  function parseDiMuonSheet(aoa) {
+    const hr = aoa.findIndex(r => (r || []).some(v => fold(v).replace(/\s+/g, ' ').trim() === 'ma nv'));
+    if (hr < 0) throw new Error('không thấy cột "Mã NV"');
+    const H = aoa[hr].map(v => fold(v).replace(/\s+/g, ' ').trim());
+    const c = f => H.findIndex(f);
+    const C = { ma: c(h => h === 'ma nv'), ten: c(h => h === 'nhan vien' || h.startsWith('ho va ten') || h.startsWith('ho ten')), bp: c(h => h.startsWith('bo phan')),
+      tg: c(h => h.startsWith('tg vao') || h.startsWith('thoi gian') || h === 'ngay'), diem: c(h => h.includes('diem') && h.includes('tru') && !h.startsWith('tong')) };
+    if (C.tg < 0) throw new Error('không thấy cột "TG vào"');
+    const out = [], seen = {};
+    for (let i = hr + 1; i < aoa.length; i++) {
+      const r = aoa[i] || []; let ma = normMa(r[C.ma]);
+      if (/^\d{1,6}$/.test(ma)) ma = ma.padStart(6, '0'); else continue;
+      let v = r[C.tg], ngay = '', gio = '';
+      if (v instanceof Date) { ngay = `${v.getFullYear()}-${pad2(v.getMonth() + 1)}-${pad2(v.getDate())}`; gio = `${pad2(v.getHours())}:${pad2(v.getMinutes())}:${pad2(v.getSeconds())}`; }
+      else if (typeof v === 'number') { const d = new Date(Math.round((v - 25569) * 864e5)); ngay = d.toISOString().slice(0, 10); gio = d.toISOString().slice(11, 19); }
+      else { const t = parseDiMuonText(`${ma} x ${v}`)[0]; if (t) { ngay = t.ngay; gio = t.gio; } }
+      if (!ngay) continue;
+      const dv = C.diem >= 0 ? r[C.diem] : null, so = typeof dv === 'number' ? dv : parseInt(String(dv ?? '').replace(/\D+/g, ''), 10);
+      const key = ma + '|' + ngay + '|' + gio; if (seen[key]) continue; seen[key] = 1;
+      out.push({ ma, raw: '', ten: norm(C.ten >= 0 ? r[C.ten] : ''), bp: norm(C.bp >= 0 ? r[C.bp] : ''), ngay, gio, diem: so > 0 ? so : DIEM_DI_MUON, diemDoan: !(so > 0) });
+    }
+    return out;
+  }
+  // các lượt đi muộn của 1 kỳ (bỏ lượt bị bỏ tick) -> { maNV: { lan, diem, ngay: "6/11, 25/11" } }
+  function gopDiMuon(ds) {
+    const out = {};
+    (ds || []).filter(x => !x.bo && x.ma).sort((a, b) => (a.ngay + a.gio).localeCompare(b.ngay + b.gio)).forEach(x => {
+      const o = out[x.ma] || (out[x.ma] = { lan: 0, diem: 0, ds: [] });
+      o.lan++; o.diem += num(x.diem); o.ds.push(`${+x.ngay.slice(8, 10)}/${+x.ngay.slice(5, 7)}`);
+    });
+    Object.values(out).forEach(o => { o.ngay = o.ds.join(', '); delete o.ds; });
+    return out;
+  }
+
+  function compute(roster, files, inputs, ky, phepCC, diMuon) {
     const byMa = {};
     (files || []).forEach(f => { const e = matchFile(roster, f); if (e) byMa[e.ma] = f; });
     return roster.map(e => {
@@ -205,25 +262,27 @@
       const phepNguon = tay ? 'tay' : cc && cc.so ? 'cc' : '', phepNgay = !tay && cc ? cc.ngay : '';
       const nop = !!f;
       const tPhep = truPhep(inp.phep || 0), tKhac = num(inp.truKhac || 0), tFile = nop ? f.truFile : 0;
-      const ban = nop ? f.tongDiem : 0, tru = tFile + tPhep + tKhac, conLai = nop ? ban - tru : 0;
+      const dm = (diMuon || {})[e.ma], tMuon = dm ? num(dm.diem) : 0, muonLan = dm ? dm.lan : 0, muonNgay = dm ? dm.ngay : '';
+      const ban = nop ? f.tongDiem : 0, tru = tFile + tPhep + tKhac + tMuon, conLai = nop ? ban - tru : 0;
       const loai = nop ? xepLoai(conLai) : 'D';
       const bang = isKeToan(e.kv) ? RULES.mucKeToan : RULES.mucKho;
       const tv1 = e.loai === 'TV1';
       const ts = tsTrongKy(e.ts, ky);
       if (ts) {
         const tsLyDo = `Nghỉ thai sản${e.ts.tu ? ' từ ' + ngayVN(e.ts.tu) : ''}${e.ts.den ? ' đến ' + ngayVN(e.ts.den) : ''} – không tính thưởng`;
-        return Object.assign({}, e, { nop, ts: true, file: f ? f.fileName : '', ban, tFile, tPhep, tKhac, tru, conLai, pct: conLai / 1000, loai: 'TS', muc: 0, thuong: 0,
+        return Object.assign({}, e, { nop, ts: true, file: f ? f.fileName : '', ban, tFile, tPhep, tKhac, tMuon, muonLan, muonNgay, tru, conLai, pct: conLai / 1000, loai: 'TS', muc: 0, thuong: 0,
           lyDo: tsLyDo, phep: inp.phep || '', truKhac: inp.truKhac || '', lyDoKhac: inp.lyDo || '' });
       }
       const muc = tv1 ? 0 : bang[loai];
       const lyDo = [!nop ? 'KHÔNG NỘP KPIS' : '', tFile ? `${f.truLyDo || 'Trừ trong file KPIs'} (-${tFile})` : '',
+        tMuon ? `Đi muộn ${muonLan} lần (ngày ${muonNgay}) (-${tMuon})` : '',
         num(inp.phep) ? `Nghỉ phép ${String(num(inp.phep)).replace('.', ',')} ngày${phepNgay ? ` (${phepNgay})` : ''} (${tPhep ? '-' + tPhep : 'không trừ'})` : '',
         tKhac ? `${norm(inp.lyDo) || 'Trừ khác'} (-${tKhac})` : norm(inp.lyDo), tv1 ? 'Thử việc tháng đầu – không tính thưởng' : '']
         .filter(Boolean).join('; ');
-      return Object.assign({}, e, { nop, ts: false, file: f ? f.fileName : '', ban, tFile, tPhep, tKhac, tru, conLai, pct: conLai / 1000, loai, muc, thuong: muc, lyDo, phepNguon,
+      return Object.assign({}, e, { nop, ts: false, file: f ? f.fileName : '', ban, tFile, tPhep, tKhac, tMuon, muonLan, muonNgay, tru, conLai, pct: conLai / 1000, loai, muc, thuong: muc, lyDo, phepNguon,
         phep: inp.phep || '', truKhac: inp.truKhac || '', lyDoKhac: inp.lyDo || '' });
     });
   }
 
-  root.KPI = { RULES, parseRoster, parseKpiFile, parsePdfText, compute, tsTrongKy, matchFile, nameKey, isKeToan, truPhep, xepLoai, normMa };
+  root.KPI = { RULES, parseRoster, parseKpiFile, parsePdfText, compute, tsTrongKy, matchFile, nameKey, parseDiMuonText, parseDiMuonSheet, gopDiMuon, DIEM_DI_MUON, isKeToan, truPhep, xepLoai, normMa };
 })(typeof self !== 'undefined' ? self : window);
