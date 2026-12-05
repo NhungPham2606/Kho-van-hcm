@@ -950,7 +950,11 @@
       return (await worker.recognize(c)).data.text.replace(/\s+/g, ' ').trim();
     };
     for (const b of vien) { const p = Math.round((b.y2 - b.y1) / 2), t = await vung({ x1: b.x1 + p, x2: b.x2 - p, y1: b.y1, y2: b.y2 }, 3, true); if (t) dong.push({ y: b.y1, x: -1, t: '@@NGAY ' + t }); }
-    for (const a of ava) { const t = await vung({ x1: Math.min(w - 2, a.x2 + 6), x2: Math.min(w - 1, a.x2 + 6 + Math.round(w * 0.45)), y1: Math.max(0, a.cy - 12), y2: Math.min(h - 1, a.cy + 12) }, 3, false); if (t) dong.push({ y: a.y1, x: -1, t: '@@NGUOI ' + t }); }
+    for (const a of ava) {
+      const b = { x1: Math.min(w - 2, a.x2 + 6), x2: Math.min(w - 1, a.x2 + 6 + Math.round(w * 0.45)), y1: Math.max(0, a.cy - 12), y2: Math.min(h - 1, a.cy + 12) };
+      vien.forEach(v => { if (v.y1 <= b.y2 && v.y2 >= b.y1 && v.x1 > b.x1) b.x2 = Math.min(b.x2, v.x1 - 4); }); // dòng ngày nằm cùng hàng với tên -> cắt bớt
+      const t = await vung(b, 3, false); if (t) dong.push({ y: a.y1, x: -1, t: '@@NGUOI ' + t });
+    }
     const sc = Math.min(3, Math.max(1.5, 1800 / w));
     const c = document.createElement('canvas'); c.width = Math.round(w * sc); c.height = Math.round(h * sc);
     const g = c.getContext('2d', { willReadFrequently: true }); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.imageSmoothingQuality = 'high'; g.drawImage(img, 0, 0, c.width, c.height);

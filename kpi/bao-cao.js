@@ -11,7 +11,7 @@
   // khóa, tên ngắn (hiển thị), từ khóa (chữ đã bỏ dấu). Thứ tự = ưu tiên khi một tin khớp nhiều loại
   // (vd "báo cáo tồn kho SS-TT" là BCCL chứ không phải BC tồn kho cuối tháng).
   const LOAI = [
-    ['bccl', 'BCCL tồn kho SS-TT', /\bbccl\b|chenh lech|\bss\s*[-–\/]?\s*tt\b/],
+    ['bccl', 'BCCL tồn kho SS-TT', /\bbccl\b|chenh lech|\bss\s*[-–\/&]?\s*tt\b|\btt\s*[-–\/&]?\s*ss\b/],
     ['thuTien', 'Thu tiền ngay', /thu tien ngay/],
     ['tdv', 'Báo lỗi / đơn hàng TDV', /khong phat sinh|bao loi|\btdv\b/],
     ['ctkm', 'CTKM', /\bct\s?km\b|\bctkm\b|khuyen mai/],
@@ -23,8 +23,8 @@
     ['ksdb', 'Hàng KSĐB', /\bksdb\b|kiem soat dac biet/],
     ['tinhTrang', 'Tình trạng giao hàng', /tinh trang giao/],
     ['bangKe', 'Bảng kê vận chuyển', /bang ke|van chuyen/],
-    ['canHan', 'Hàng cận hạn', /can han|can date/],
-    ['huy', 'Hàng hủy', /hang huy|huy hang/],
+    ['canHan', 'Hàng cận hạn', /can han|can date|hang can\b/],
+    ['huy', 'Hàng hủy', /hang huy|huy hang|xuat huy/],
     ['khoAo', 'Kho ảo', /kho ao/],
     ['tonKho', 'BC tồn kho', /ton kho/],
   ];
@@ -33,6 +33,14 @@
     const s = boDau(text).replace(/\s+/g, ' ');
     for (const [k, , re] of LOAI) if (re.test(s)) return k;
     return '';
+  }
+  // mọi loại báo cáo nhắc trong 1 tin (vd "gửi tồn kho … và hàng cận xin xuất hủy" -> tồn kho + cận hạn + hàng hủy).
+  // "tồn kho SS-TT" là BCCL, không tính thêm BC tồn kho; tin khớp quá 3 loại (thường là chữ đọc từ ảnh bảng) chỉ lấy loại đầu.
+  function cacLoai(text) {
+    const s = boDau(text).replace(/\s+/g, ' ');
+    let ds = LOAI.filter(([, , re]) => re.test(s)).map(([k]) => k);
+    if (ds.includes('bccl')) ds = ds.filter(k => k !== 'tonKho');
+    return ds.length > 3 ? ds.slice(0, 1) : ds;
   }
   // khóa loại của 1 cột trong sheet (cột lạ không có trong bảng trên -> khóa theo chính tên cột)
   const loaiCot = ten => loaiCua(ten) || ('h:' + boDau(ten).replace(/[^a-z0-9]+/g, ' ').trim());
@@ -92,7 +100,7 @@
     if (m && thangChu(m[1]) && hopLe(+m[3], thangChu(m[1]), +m[2])) return iso(+m[3], thangChu(m[1]), +m[2]);
     m = s.match(/(\d{1,2})\s+thang\s+(\d{1,2}),?\s+(?:nam\s+)?(\d{4})/);
     if (m && hopLe(+m[3], +m[2], +m[1])) return iso(+m[3], +m[2], +m[1]);
-    m = s.match(/^\W*(?:(?:thu\s+\w+|chu nhat|mon|tue|wed|thu|fri|sat|sun)[a-z]*\W+)?(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{4})\W*$/);
+    m = s.match(/^[\s\[(]*(?:(?:thu\s+\w+|chu nhat|mon|tue|wed|thu|fri|sat|sun)[a-z]*,?\s+)?(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{4})[\s\])]*$/);
     if (m && hopLe(+m[3], +m[2], +m[1])) return iso(+m[3], +m[2], +m[1]);
     if (/^\W*(today|hom nay)\W*$/.test(s)) return homNay();
     if (/^\W*(yesterday|hom qua)\W*$/.test(s)) return congNgay(homNay(), -1);
@@ -104,12 +112,12 @@
     const s = boDau(text), y0 = +k.slice(0, 4), m0 = +k.slice(5), cands = [];
     const nam = (v, m) => v ? (v.length === 2 ? 2000 + +v : +v) : (m0 === 1 && m === 12 ? y0 - 1 : m0 === 12 && m === 1 ? y0 + 1 : y0);
     const them = (d, m, y) => { d = +d; m = +m; const yy = nam(y, m); if (hopLe(yy, m, d)) cands.push(iso(yy, m, d)); };
-    let t = s.replace(/(?<![\d.,])(\d{1,2})[\/.](\d{1,2})(?:[\/.](\d{2,4}))?\s*(?:-|–|den|toi|->|~)\s*(\d{1,2})[\/.](\d{1,2})(?:[\/.](\d{2,4}))?(?![\d%])/g,
+    let t = s.replace(/(?<![\d.,])(\d{1,2})[\/.](\d{1,2})(?:[\/.](\d{2,4}))?\s*(?:-\s*>|=\s*>|→|-|–|den|toi|~)\s*(\d{1,2})[\/.](\d{1,2})(?:[\/.](\d{2,4}))?(?![\d%])/g,
       (x, d1, m1, y1, d2, m2, y2) => { them(d2, m2, y2 || y1); return ' '; });
     t = t.replace(/(?<![\d.,\/])(\d{1,2})\s*(?:-|–|den|toi)\s*(\d{1,2})[\/.](\d{1,2})(?:[\/.](\d{2,4}))?(?![\d%])/g,
       (x, d1, d2, m, y) => { them(d2, m, y); return ' '; });
     t.replace(/(?<![\d.,\/])(\d{1,2})[\/.\-](\d{1,2})(?:[\/.\-](\d{2,4}))?(?![\d%,]|\.\d)/g, (x, d, m, y) => { them(d, m, y); return ' '; });
-    const B = tuanCua(k), lo = gui ? congNgay(gui, -45) : congNgay(B[0].tu, -20), hi = gui ? congNgay(gui, 2) : congNgay(B[B.length - 1].den, 10);
+    const B = tuanCua(k), lo = gui ? congNgay(gui, -45) : congNgay(B[0].tu, -20), hi = gui ? gui : congNgay(B[B.length - 1].den, 10);
     const ok = cands.filter(x => x >= lo && x <= hi).sort();
     return ok.length ? ok[ok.length - 1] : '';
   }
@@ -194,17 +202,19 @@
       const t = buf.join(' ').replace(/\s+/g, ' ').trim(); buf = [];
       const g = gio; gio = '';
       if (!t || t.length < 4) return;
-      const loai = loaiCua(t);
-      if (!loai) { khac++; return; }
+      const ds = cacLoai(t);
+      if (!ds.length) { khac++; return; }
       const ngayRo = ngayTrongChu(t, k, ngayGui), ngay = ngayRo || ngayGui;
-      gopTin(items, { ngayGui, gio: g, nguoi: nguoi ? nguoi.raw : '', ma: nguoi ? nguoi.ma : '', loai, ngay, ngayRo: !!ngayRo, tuan: tuanSo(k, ngay), nd: t.slice(0, 220) });
+      ds.forEach(loai => gopTin(items, { ngayGui, gio: g, nguoi: nguoi ? nguoi.raw : '', ma: nguoi ? nguoi.ma : '', loai, ngay, ngayRo: !!ngayRo, tuan: tuanSo(k, ngay), nd: t.slice(0, 220) }));
     }
     const lines = String(text || '').split(/\r?\n/).map(s => s.replace(/[​-‏﻿]/g, '').trim()).filter(Boolean);
     for (let line of lines) {
       if (/^@@NGAY\b/.test(line)) { const d = ngayPhanCach(line.slice(6)); if (d) { flush(); ngayGui = d; } continue; }
       if (/^@@NGUOI\b/.test(line)) { const t = tenTrongDong(line.slice(7), nv, alias); if (t.raw) { flush(); nguoi = lay(t.raw, t.ma); } continue; }
       if (BO_QUA.test(boDau(line))) continue;
-      const d = line.length <= 48 && !/[:@]\s*\S/.test(line.replace(/\d{1,2}:\d{2}/g, '')) ? ngayPhanCach(line) : '';
+      // (dòng trước kết thúc bằng "-", "->", "," … thì dòng này là phần tiếp của tin, vd "từ ngày 23/11-" + ">28/11/2026")
+      const noiTiep = buf.length && /[-–>~,\/]\s*$/.test(buf[buf.length - 1]);
+      const d = !noiTiep && line.length <= 48 && !/[:@]\s*\S/.test(line.replace(/\d{1,2}:\d{2}/g, '')) ? ngayPhanCach(line) : '';
       if (d) { flush(); ngayGui = d; continue; }
       // "[07/11/2026 11:45] Ly võ: nội dung" · "07/11/2026, 11:45 - Ly võ: nội dung"
       let m = line.match(/^\[?\s*(\d{1,2}[\/.\-]\d{1,2}[\/.\-]\d{2,4})?[\s,]*(\d{1,2}:\d{2}(?::\d{2})?\s*(?:[ap]\.?m\.?|sa|ch)?)\s*\]?\s*[-–]?\s*([^:\[\]]{2,40}?)\s*:\s*(.*)$/i);
@@ -375,7 +385,7 @@
     return out.sort((a, b) => a.y1 - b.y1);
   }
 
-  const api = { boDau, LOAI, TEN_LOAI, loaiCua, loaiCot, tuanCua, tuanSo, nhanTuan, ngayPhanCach, ngayTrongChu, tenKey, timNV, dongTen, tenTrongDong, timTrung, gopTin, docChu, txt, cauTruc, dien, timVien, timAvatar };
+  const api = { boDau, LOAI, TEN_LOAI, loaiCua, cacLoai, loaiCot, tuanCua, tuanSo, nhanTuan, ngayPhanCach, ngayTrongChu, tenKey, timNV, dongTen, tenTrongDong, timTrung, gopTin, docChu, txt, cauTruc, dien, timVien, timAvatar };
   root.KPI_BC = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);
