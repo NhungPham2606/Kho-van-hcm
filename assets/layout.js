@@ -60,3 +60,42 @@
   const ov = document.querySelector('.sb-overlay');
   if (ov) ov.addEventListener('click', () => document.body.classList.remove('sb-open'));
 })();
+
+// Báo "có bản mới": tab mở lâu (hoặc trình duyệt giữ bản cũ ~10 phút) vẫn chạy code cũ sau khi web được cập nhật.
+// So chuỗi ?v= của các file script/css trong trang đang chạy với bản index.html mới nhất trên web.
+(function () {
+  if (location.protocol === 'file:' || !window.fetch || !window.DOMParser) return;
+  const ver = doc => [...doc.querySelectorAll('script[src], link[rel="stylesheet"][href]')]
+    .map(n => n.getAttribute('src') || n.getAttribute('href')).filter(s => /[?&]v=/.test(s)).sort().join('|');
+  // layout.js chạy giữa lúc trang đang dựng -> chỉ chụp danh sách file khi trang dựng xong (các script phía sau đã có)
+  let mine = '', shown = false, last = 0;
+  const chup = () => { mine = ver(document); };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', chup); else chup();
+  function show() {
+    shown = true;
+    const b = document.createElement('div');
+    b.setAttribute('role', 'status');
+    b.style.cssText = 'position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:9999;background:#1e3a8a;color:#fff;padding:10px 14px 10px 18px;border-radius:10px;box-shadow:0 6px 24px rgba(0,0,0,.25);font-size:14px;line-height:1.4;display:flex;gap:12px;align-items:center;max-width:92vw';
+    b.innerHTML = '<span>Trang này vừa có <b>bản cập nhật mới</b> — tải lại để dùng tính năng mới.</span>'
+      + '<button type="button" style="background:#fff;color:#1e3a8a;border:0;border-radius:7px;padding:6px 12px;font-weight:600;cursor:pointer;white-space:nowrap">Tải lại trang</button>'
+      + '<button type="button" aria-label="Đóng" style="background:transparent;color:#fff;border:0;font-size:18px;cursor:pointer;padding:0 4px">×</button>';
+    const [tai, dong] = b.querySelectorAll('button');
+    tai.addEventListener('click', () => location.reload());
+    dong.addEventListener('click', () => b.remove());
+    document.body.appendChild(b);
+  }
+  async function check() {
+    if (!mine || shown || document.hidden || Date.now() - last < 60000) return;
+    last = Date.now();
+    try {
+      const r = await fetch(location.pathname + '?kiem=' + Date.now(), { cache: 'no-store' });
+      if (!r.ok) return;
+      const moi = ver(new DOMParser().parseFromString(await r.text(), 'text/html'));
+      if (moi && moi !== mine) show();
+    } catch (e) { /* mất mạng: bỏ qua */ }
+  }
+  setTimeout(check, 4000);
+  setInterval(check, 5 * 60000);
+  document.addEventListener('visibilitychange', check);
+  window.addEventListener('focus', check);
+})();

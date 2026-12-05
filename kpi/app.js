@@ -446,18 +446,43 @@
   async function importFiles(fileList) {
     try { await importFilesInner(fileList); } catch (err) { note('Lỗi khi nạp file: ' + esc(err && err.message || err)); console.error(err); }
   }
+  // ảnh (png/jpg…) không bao giờ là file KPIs -> coi là ảnh chụp danh sách đi muộn
+  const laAnh = f => /^image\//.test(f.type || '') || /\.(png|jpe?g|webp|bmp|gif|jfif|heic)$/i.test(f.name || '');
+  // file Excel không có "TỔNG ĐIỂM" nhưng có cột Mã NV + TG vào -> file danh sách đi muộn thả nhầm ô
+  function laExcelDiMuon(buf) {
+    try {
+      const wb = XLSX.read(buf, { type: 'array', cellDates: true });
+      return wb.SheetNames.some(n => { try { return K.parseDiMuonSheet(XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, raw: true, defval: null })).length > 0; } catch (x) { return false; } });
+    } catch (x) { return false; }
+  }
+  function sangDiMuon(files) {
+    if (!cur()) { note('Chưa có kỳ nào — bấm "Tạo kỳ mới" trước, rồi thả ảnh danh sách đi muộn vào tab "Trừ điểm đi muộn".'); return; }
+    startOpen = false;
+    if (location.hash !== '#di-muon') location.hash = '#di-muon';
+    renderTop(); if (rows && cur()) renderTabs();
+    $('dmZone').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    napMuon(files);
+  }
   async function importFilesInner(fileList) {
-    const files = [...(fileList || [])];
+    let files = [...(fileList || [])];
     if (!files.length) { note('Trình duyệt không nhận được file nào. Nếu kéo file từ Zalo / Outlook, hãy <b>lưu file về một thư mục trên máy</b> trước, rồi bấm "Nạp file KPI" chọn từ thư mục đó.'); return; }
+    const muon = files.filter(laAnh); files = files.filter(f => !laAnh(f));
+    if (!files.length) { note(`Ảnh ${muon.map(f => '"' + esc(f.name || 'ảnh dán') + '"').join(', ')} được đưa sang tab <b>Trừ điểm đi muộn</b> (ô File KPIs chỉ nhận .xlsx / .pdf).`, true); sangDiMuon(muon); return; }
     note(`⏳ Đang đọc ${files.length} file…`, true);
     const ok = [], bad = [];
     for (const f of files) {
+      let buf;
       try {
-        const buf = await readBuf(f);
+        buf = await readBuf(f);
         const p = /\.pdf$/i.test(f.name) ? await readPdf(buf, f.name) : K.parseKpiFile(XLSX, XLSX.read(buf, { type: 'array' }), f.name);
         ok.push(p);
-      } catch (err) { bad.push(`${esc(f.name)}: ${esc(err.message)}`); }
+      } catch (err) {
+        if (buf && /\.xlsx?$/i.test(f.name) && laExcelDiMuon(buf)) muon.push(f);
+        else bad.push(`${esc(f.name)}: ${esc(err.message)}`);
+      }
     }
+    if (muon.length) setTimeout(() => sangDiMuon(muon), 0);
+    const diMuonNote = muon.length ? `<br>ℹ ${muon.map(f => '"' + esc(f.name || 'ảnh dán') + '"').join(', ')} là danh sách đi muộn → đã đưa sang tab <b>Trừ điểm đi muộn</b>.` : '';
     if (ok.length) {
       // kỳ = kỳ đang mở (file hay ghi nhầm tháng do chép mẫu tháng trước); chưa có kỳ nào thì lấy tháng ghi trong đa số file
       const kyFile = p => p.thang ? `${p.nam}-${pad2(p.thang)}` : '';
@@ -473,8 +498,9 @@
       e.files = Object.values(byKey); sel = k; touch(k); renderAll();
       const lech = ok.filter(p => !K.matchFile(R, p)).length;
       const ocr = ok.filter(p => p.ocr), ocrSai = ocr.filter(p => !p.ocrOk);
-      note(`Đã nạp ${ok.length} file vào kỳ <b>${kyLabel(k)}</b>${lech ? ` · <b>${lech}</b> file chưa khớp được nhân viên nào (xem tab "File KPIs đã nạp")` : ''}${ocr.length ? `<br>${ocrSai.length ? '⚠' : 'ℹ'} ${ocr.length} file PDF không có lớp chữ, điểm được nhận dạng từ ảnh — đối chiếu lại với file: ${ocr.map(p => `${esc(p.fileName)} → ${esc(p.ten)} (${esc(p.ma)}), ${esc(fmtD(p.tongDiem))} điểm${p.ocrOk ? '' : ' <b>(các số trên dòng Tổng cộng không khớp nhau, có thể đọc sai)</b>'}`).join('; ')}` : ''}${khacKy.length ? `<br>⚠ ${khacKy.length} file ghi tháng khác kỳ đang mở (vẫn nạp vào kỳ ${kyLabel(k)} — nếu muốn nạp kỳ khác, chọn kỳ đó trước): ${khacKy.map(p => `${esc(p.fileName)} (tháng ${p.thang}/${p.nam})`).join(', ')}` : ''}${bad.length ? `<br>Không đọc được ${bad.length} file:<br>${bad.join('<br>')}` : ''}`, !bad.length && !khacKy.length && !ocrSai.length);
-    } else note(`Không đọc được file nào:<br>${bad.join('<br>')}`);
+      note(`Đã nạp ${ok.length} file vào kỳ <b>${kyLabel(k)}</b>${lech ? ` · <b>${lech}</b> file chưa khớp được nhân viên nào (xem tab "File KPIs đã nạp")` : ''}${ocr.length ? `<br>${ocrSai.length ? '⚠' : 'ℹ'} ${ocr.length} file PDF không có lớp chữ, điểm được nhận dạng từ ảnh — đối chiếu lại với file: ${ocr.map(p => `${esc(p.fileName)} → ${esc(p.ten)} (${esc(p.ma)}), ${esc(fmtD(p.tongDiem))} điểm${p.ocrOk ? '' : ' <b>(các số trên dòng Tổng cộng không khớp nhau, có thể đọc sai)</b>'}`).join('; ')}` : ''}${khacKy.length ? `<br>⚠ ${khacKy.length} file ghi tháng khác kỳ đang mở (vẫn nạp vào kỳ ${kyLabel(k)} — nếu muốn nạp kỳ khác, chọn kỳ đó trước): ${khacKy.map(p => `${esc(p.fileName)} (tháng ${p.thang}/${p.nam})`).join(', ')}` : ''}${bad.length ? `<br>Không đọc được ${bad.length} file:<br>${bad.join('<br>')}` : ''}${diMuonNote}`, !bad.length && !khacKy.length && !ocrSai.length);
+    } else if (bad.length) note(`Không đọc được file nào:<br>${bad.join('<br>')}${diMuonNote}`);
+    else note(diMuonNote.slice(4), true);
   }
   function wireZone(zone, input, handler) {
     zone.addEventListener('click', () => input.click());
@@ -490,7 +516,8 @@
   document.addEventListener('dragover', e => { if (e.dataTransfer && [...e.dataTransfer.types].includes('Files')) e.preventDefault(); });
   document.addEventListener('drop', e => {
     if (e.defaultPrevented || location.hash === '#tong-hop-quy' || !e.dataTransfer || ![...e.dataTransfer.types].includes('Files')) return;
-    e.preventDefault(); importFiles(e.dataTransfer.files);
+    e.preventDefault();
+    if (tab() === 'di-muon' && !startOpen) napMuon(e.dataTransfer.files); else importFiles(e.dataTransfer.files);
   });
 
   // ------------------------------------------------------------ xuất Excel theo mẫu "VP.HCM"
