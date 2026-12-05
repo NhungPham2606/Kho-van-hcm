@@ -165,6 +165,24 @@
   @media (max-width: 900px) { .tk .two { grid-template-columns: 1fr; } }
   .tk table.dt tfoot td { background: #f0f9ff; font-weight: 700; border-top: 2px solid #e5e7eb; }
   .tk.snap .no-snap { display: none !important; }
+  /* ---- tab Thống kê báo cáo (sheet BC) ---- */
+  .tk .bc-in { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 6px; font-size: 12px; color: #374151; }
+  .tk .bc-in select, .tk .bc-in input { font: inherit; font-size: 12px; padding: 5px 8px; border: 1px solid #d1d5db; border-radius: 6px; background: #fff; }
+  .tk .bc-tuan { font-size: 12px; color: #374151; margin-bottom: 10px; line-height: 1.8; }
+  .tk .bc-tuan b { color: #1e3a8a; }
+  .tk table.bcg th, .tk table.bcg td { padding: 4px 3px; font-size: 11px; }
+  .tk table.bcg thead th { white-space: normal; vertical-align: bottom; line-height: 1.25; }
+  .tk table.bcg th.wk { text-align: center; color: #1e3a8a; background: #eef2ff; border-left: 2px solid #c7d2fe; }
+  .tk table.bcg th.ty { min-width: 46px; max-width: 64px; font-weight: 500; color: #4b5563; font-size: 10.5px; }
+  .tk table.bcg td.n0 { border-left: 2px solid #c7d2fe; }
+  .tk table.bcg th.n0 { border-left: 2px solid #c7d2fe; }
+  .tk table.bcg input.cell { width: 34px; padding: 3px 4px; text-align: center; background: #fff; }
+  .tk table.bcg input.cell.co { background: #ecfdf5; border-color: #6ee7b7; color: #065f46; font-weight: 700; }
+  .tk table.bcg input.cell.sua { background: #fef3c7; border-color: #f59e0b; color: #92400e; font-weight: 700; }
+  .tk table.bcg td.tong { font-weight: 700; text-align: center; background: #f0f9ff; }
+  .tk table.dt tr.off td { color: #9ca3af; }
+  .tk table.dt tr.off td.name, .tk table.dt tr.off td .cell { opacity: .6; }
+  .tk .bc-nd { white-space: normal; max-width: 360px; font-size: 11.5px; color: #374151; }
 </style>
 </head>
 <body>
@@ -225,7 +243,7 @@
             <div style="margin-top:12px">
               <div class="tk-zone small" id="zoneBC" tabindex="0" role="button" style="padding:12px 16px">
                 <h4>③ Sheet "BC T… HCM" — thống kê báo cáo (tuỳ chọn)</h4>
-                <p>Thả <b>file tổng hợp tháng này</b> (.xlsx) có sheet "BC T11.26 HCM" — sheet này được chép nguyên (giữ định dạng, công thức) vào file khi bấm <b>Xuất Excel</b>.</p>
+                <p>Thả <b>file tổng hợp</b> (.xlsx) có sheet "BC T11.26 HCM" — làm <b>mẫu</b> (giữ định dạng, công thức, các cột báo cáo). Khi bấm <b>Xuất Excel</b>, sheet được đổi nhãn tuần theo tháng của kỳ, xóa số cũ và điền số đếm từ tab <b>Thống kê báo cáo</b>. Các tháng sau tự dùng lại mẫu này.</p>
               </div>
               <input type="file" id="fileBC" accept=".xlsx" hidden>
               <p class="muted" id="bcInfo" style="margin:6px 2px 0"></p>
@@ -282,6 +300,7 @@
                 <a class="b sm" href="#dashboard" data-tab="dashboard">Dashboard</a>
                 <a class="b sm" href="#file-kpi" data-tab="file-kpi">File KPIs đã nạp</a>
                 <a class="b sm" href="#di-muon" data-tab="di-muon">Trừ điểm đi muộn</a>
+                <a class="b sm" href="#bao-cao" data-tab="bao-cao">Thống kê báo cáo</a>
                 <a class="b sm" href="#danh-sach" data-tab="danh-sach">Danh sách NV</a>
                 <a class="b sm" href="#cai-dat" data-tab="cai-dat">Quy tắc</a>
                 <a class="b sm" href="#tong-hop-quy">Tổng hợp quý</a>
@@ -332,6 +351,39 @@
               <div class="tk-card-body"><button class="b sm del" type="button" id="dmXoa" hidden>Xóa danh sách đi muộn kỳ này</button></div>
             </div>
 
+            <div data-pane="bao-cao" hidden>
+              <div class="tk-card-body">
+                <div id="bcMau" class="bc-tuan"></div>
+                <div class="dm-grid">
+                  <div>
+                    <div class="tk-zone small" id="bcZone" tabindex="0" role="button" aria-label="Thả ảnh chụp nhóm Viber">
+                      <h4>Thả ảnh chụp màn hình nhóm Viber vào đây</h4>
+                      <p>Hoặc mở tab này rồi bấm <b>Ctrl + V</b> để dán ảnh chụp. Thả được nhiều ảnh cùng lúc (cuộn và chụp lần lượt cả tháng) — tin trùng tự bỏ qua.
+                        Trang đọc <b>ngày</b> (dòng "Saturday, 07 November 2026"), <b>người gửi</b>, <b>loại báo cáo</b> và khoảng ngày ghi trong tin (vd "tuần 01-06.11/2026") để xếp vào đúng tuần.</p>
+                    </div>
+                    <input type="file" id="bcFile" accept="image/*" multiple hidden>
+                  </div>
+                  <div>
+                    <textarea id="bcText" rows="6" placeholder="Hoặc dán chữ copy từ Viber vào đây (Ctrl + V), rồi bấm Đọc đoạn chữ…"></textarea>
+                    <div class="bc-in">
+                      <label>Người gửi <select id="bcNguoi"></select></label>
+                      <label>Ngày gửi <input type="date" id="bcNgay"></label>
+                      <button class="b pri sm" type="button" id="bcDoc">Đọc đoạn chữ</button>
+                    </div>
+                    <div class="src" style="margin-top:4px">Người gửi / Ngày gửi chỉ dùng khi đoạn dán hoặc ảnh <b>không có</b> tên / ngày (vd copy 1 tin, hoặc copy ảnh báo cáo từ Viber rồi dán).</div>
+                  </div>
+                </div>
+                <div id="bcMsg" style="margin-top:10px"></div>
+                <div id="bcAnhBox" hidden style="margin-top:8px"><div class="muted" style="margin-bottom:4px">Ảnh vừa đọc:</div><img id="bcAnh" alt="Ảnh Viber vừa thả" style="max-width:min(100%,640px);border:1px solid #e5e7eb;border-radius:6px"></div>
+              </div>
+              <div class="rep-title" id="bcTitle"></div>
+              <div class="pick-bar"><span>Số trong bảng = <b>số lần nộp</b> của từng loại báo cáo trong tuần (tự đếm từ tin đã đọc, mỗi ngày báo cáo tính 1 lần). Gõ số để sửa tay (ô vàng), xóa trống để lấy lại số tự đếm.</span></div>
+              <div class="tw"><table class="dt bcg" id="bcGrid"></table></div>
+              <div class="tk-card-body" style="padding-bottom:6px"><h4 style="margin:0;font-size:13px" id="bcDsTitle">Tin báo cáo đã đọc</h4><div class="src">Sai người / loại / tuần thì chọn lại ở từng dòng; bỏ tick để không tính. Chọn đúng nhân viên cho một tên Viber thì các lần sau tự nhận.</div></div>
+              <div class="tw"><table class="dt"><thead><tr><th>Tính</th><th>Ngày gửi</th><th>Người gửi (Viber)</th><th>Nhân viên</th><th>Loại báo cáo</th><th>Ngày BC</th><th>Tuần</th><th>Nội dung đọc được</th><th>Ghi chú</th><th></th></tr></thead><tbody id="bcBody"></tbody></table></div>
+              <div class="tk-card-body"><button class="b sm del" type="button" id="bcXoa" hidden>Xóa toàn bộ tin báo cáo kỳ này</button></div>
+            </div>
+
             <div data-pane="danh-sach" hidden>
               <div class="tk-card-body">
                 <div class="tk-form" style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end;padding:12px;background:#f9fafb;border-radius:8px;margin-bottom:14px">
@@ -371,8 +423,9 @@
 <script src="../assets/layout.js?v=20261205a"></script>
 <script src="../cham-cong/engine.js?v=20261006h"></script>
 <script src="engine.js?v=20261205d"></script>
-<script src="xuat-excel.js?v=20261205b"></script>
-<script src="app.js?v=20261205f"></script>
+<script src="bao-cao.js?v=20261205a"></script>
+<script src="xuat-excel.js?v=20261205c"></script>
+<script src="app.js?v=20261205g"></script>
 <script src="quy.js?v=20261010b"></script>
 </body>
 </html>

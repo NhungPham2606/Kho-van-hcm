@@ -158,7 +158,11 @@
 
     fontAll(ws, 13);
     // ---------------------------------------------------------------- Sheet 2: "BC Tm.yy HCM" (thống kê báo cáo) chép nguyên từ file người dùng thả
-    if (o.bcSheet) chepSheet(o.bcSheet, wb);
+    // (mẫu của kỳ khác thì đổi tên sheet theo kỳ; o.bcDien: đổi nhãn tuần theo tháng, xóa số cũ, ghi số đếm từ tab Thống kê báo cáo)
+    if (o.bcSheet) {
+      const ws2 = chepSheet(o.bcSheet, wb, o.bcTen);
+      if (o.bcDien && root.KPI_BC) { root.KPI_BC.dien(ws2, o.ky, o.bcDien.dem, o.bcDien.cau); wb.calcProperties.fullCalcOnLoad = true; }
+    }
     return wb;
   }
   // Chép 1 sheet ExcelJS (giá trị, công thức, định dạng, gộp ô, độ rộng cột, chiều cao dòng, khung cố định, cài đặt in)

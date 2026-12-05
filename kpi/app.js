@@ -84,7 +84,7 @@
   const kys = () => Object.keys(archive).sort().reverse();
   const cur = () => archive[sel] ? sel : (kys()[0] || '');
   let rows = null, startOpen = false;
-  const TABS = ['tong-hop', 'dashboard', 'file-kpi', 'di-muon', 'danh-sach', 'cai-dat'];
+  const TABS = ['tong-hop', 'dashboard', 'file-kpi', 'di-muon', 'bao-cao', 'danh-sach', 'cai-dat'];
   const tab = () => TABS.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'tong-hop';
   // ---- ngày phép từ trang Chấm công (cột P của sheet tháng, theo Mã NV)
   const CC_LS = 'kvh-chamcong-v1', ccRemote = {};
@@ -186,7 +186,10 @@
     const k = cur(), e = k ? archive[k] : null;
     $('rosterInfo').textContent = e && e.roster && e.roster.length ? `Kỳ ${kyLabel(k)} đang có ${e.roster.length} nhân viên.` : 'Chưa có danh sách nhân viên.';
     $('filesInfo').textContent = e && e.files ? `Kỳ ${kyLabel(k)} đã nạp ${e.files.length} file.` : '';
-    $('bcInfo').innerHTML = e && e.bc ? `✓ Kỳ ${kyLabel(k)} đã có sheet <b>${esc(e.bc.sheet)}</b> (từ "${esc(e.bc.file)}") — sẽ kèm khi Xuất Excel · <a href="#" data-bcbo="1">bỏ sheet này</a>` : (k ? `Kỳ ${kyLabel(k)} chưa có sheet BC — file Excel xuất ra chỉ có sheet VP.HCM.` : '');
+    const mk = bcMau(k);
+    $('bcInfo').innerHTML = e && e.bc ? `✓ Kỳ ${kyLabel(k)} đã có sheet <b>${esc(e.bc.sheet)}</b> (từ "${esc(e.bc.file)}") — khi Xuất Excel đổi sang tuần của ${kyLabel(k)} và điền số ở tab <a href="#bao-cao">Thống kê báo cáo</a> · <a href="#" data-bcbo="1">bỏ sheet này</a>`
+      : mk ? `Kỳ ${kyLabel(k)} dùng mẫu sheet <b>${esc(archive[mk].bc.sheet)}</b> của kỳ ${kyLabel(mk)} (xuất ra đổi tên "${bcViDu(k)}", tuần của ${kyLabel(k)}). Thả file khác vào đây nếu mẫu tháng này thay đổi.`
+      : (k ? `Kỳ ${kyLabel(k)} chưa có sheet BC — file Excel xuất ra chỉ có sheet VP.HCM.` : '');
     if (!has) return;
     $('tkChips').innerHTML = kys().map(x => `<button type="button" class="b sm${x === k ? ' pri' : ''}" data-ky="${x}">${kyLabel(x)}</button>`).join('');
     const lam = rows.filter(r => !r.ts), nop = lam.filter(r => r.nop).length, nts = rows.length - lam.length;
@@ -286,7 +289,7 @@
     const gv = $('fGroup').value, G = groupsOf(archive[cur()].roster || []);
     $('fGroup').innerHTML = '<option value="">Tất cả bộ phận</option>' + G.map(g => `<option value="${esc(g)}">${esc(g)}</option>`).join('');
     $('fGroup').value = G.includes(gv) ? gv : '';
-    renderStats(); renderTH(); renderDash(); renderFiles(); renderMuon(); renderRoster(); renderTabs();
+    renderStats(); renderTH(); renderDash(); renderFiles(); renderMuon(); renderBaoCao(); renderRoster(); renderTabs();
     window.dispatchEvent(new Event('kpi:render'));
   }
   const refilter = () => { renderStats(); renderTH(); renderDash(); };
@@ -530,7 +533,9 @@
   document.addEventListener('drop', e => {
     if (e.defaultPrevented || location.hash === '#tong-hop-quy' || !e.dataTransfer || ![...e.dataTransfer.types].includes('Files')) return;
     e.preventDefault();
-    if (tab() === 'di-muon' && !startOpen) napMuon(e.dataTransfer.files); else importFiles(e.dataTransfer.files);
+    if (tab() === 'di-muon' && !startOpen) napMuon(e.dataTransfer.files);
+    else if (tab() === 'bao-cao' && !startOpen) napBaoCao(e.dataTransfer.files);
+    else importFiles(e.dataTransfer.files);
   });
 
   // ------------------------------------------------------------ sheet "BC Tm.yy HCM" (thống kê báo cáo Kế toán) — kèm nguyên vào file Excel xuất
@@ -552,7 +557,7 @@
     const out = new window.ExcelJS.Workbook(); window.KPI_XUAT.chepSheet(ws, out);
     const b64 = bufB64(await out.xlsx.writeBuffer()), luc = new Date().toISOString();
     try { localStorage.setItem(bcCache(k), JSON.stringify({ luc, b64 })); } catch (e) {}
-    const e = ensureKy(k); e.bc = { sheet: ws.name, file: fileName, luc }; touch(k);
+    const e = ensureKy(k); e.bc = { sheet: ws.name, file: fileName, luc, cau: window.KPI_BC ? window.KPI_BC.cauTruc(ws) : null }; touch(k);
     let loiLuu = '';
     if (token) {
       const path = `/contents/${DIR}/bc/${k}.xlsx`;
@@ -615,16 +620,18 @@
     try {
       await loadExcelJS();
       const hd = {}; (archive[k].roster || []).forEach(e => { hd[e.ma] = e.loai; });
-      const coBC = !!(archive[k] || {}).bc; let bc = null, bcLoi = '';
-      if (coBC) { try { bc = await layBC(k); } catch (x) { bcLoi = x.message || String(x); } }
-      const wb = window.KPI_XUAT.build(window.ExcelJS, { rows, ky: k, loaiHD: hd, bcSheet: bc });
+      const mk = bcMau(k), coBC = !!mk; let bc = null, bcLoi = '', cau = null;
+      if (coBC) { try { bc = await layBC(mk); cau = bc && window.KPI_BC ? (archive[mk].bc.cau || window.KPI_BC.cauTruc(bc)) : null; } catch (x) { bcLoi = x.message || String(x); } }
+      const dem = cau ? bcDem(k, cau).cuoi : {}, tenBC = bc ? (mk !== k ? bcViDu(k) : bc.name) : '';
+      const soLan = Object.values(dem).reduce((s, o) => s + Object.values(o).reduce((a, v) => a + (Number(v) || 0), 0), 0);
+      const wb = window.KPI_XUAT.build(window.ExcelJS, { rows, ky: k, loaiHD: hd, bcSheet: bc, bcTen: tenBC, bcDien: cau ? { cau, dem } : null });
       const buf = await wb.xlsx.writeBuffer();
       const a = document.createElement('a');
       a.href = URL.createObjectURL(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
       a.download = `00 TỔNG HỢP THƯỞNG KPIS VP.HCM ${m}.${y}.xlsx`;
       document.body.appendChild(a); a.click();
       setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 3000);
-      msg($('tkMsg'), bc ? `Đã xuất file Excel (sheet VP.HCM + sheet <b>${esc(bc.name)}</b>).`
+      msg($('tkMsg'), bc ? `Đã xuất file Excel (sheet VP.HCM + sheet <b>${esc(tenBC)}</b>${cau ? ` — tuần của ${kyLabel(k)}, ${soLan ? `điền ${soLan} lần nộp báo cáo từ tab Thống kê báo cáo` : 'chưa có số báo cáo nào (thả ảnh Viber ở tab Thống kê báo cáo)'}` : ''}).`
         : coBC ? `Đã xuất file Excel nhưng <b>không lấy được sheet BC</b>${bcLoi ? ' (' + esc(bcLoi) + ')' : ''} — bấm <b>Nạp file KPI</b> và thả lại file tổng hợp vào ô ③.`
         : `Đã xuất file Excel. Chưa kèm sheet "${bcViDu(k)}" — muốn kèm, bấm <b>Nạp file KPI</b> rồi thả file tổng hợp tháng này (có sheet đó) vào ô ③.`, !!bc);
     } catch (err) { msg($('tkMsg'), 'Không xuất được file Excel: ' + esc(err && err.message || err)); console.error(err); }
@@ -781,6 +788,253 @@
   $('dmXoa').addEventListener('click', () => {
     const k = cur(); if (!confirm(`Xóa toàn bộ danh sách đi muộn của kỳ ${kyLabel(k)}? (Điểm trừ đi muộn trên bảng tổng hợp sẽ về 0.)`)) return;
     delete archive[k].diMuon; muonAnh = ''; msg($('dmMsg'), ''); touch(k); renderAll();
+  });
+
+  // ------------------------------------------------------------ tab "Thống kê báo cáo" (sheet "BC Tm.yy HCM")
+  // Đọc tin báo cáo trong nhóm Viber (ảnh chụp / chữ copy) -> archive[k].baoCao = { ds:[tin], sua:{'ma|cột': số sửa tay}, alias:{tên Viber: ma} };
+  // mỗi tin {id, ngayGui, gio, nguoi, ma, loai, ngay, ngayRo, tuan, tuanTay?, nd, nguon, bo?}. Số trong sheet = số ngày báo cáo khác nhau của
+  // (nhân viên, loại, tuần). Mẫu sheet: kỳ này, không có thì kỳ gần nhất trước đó.
+  const BCX = window.KPI_BC;
+  function bcMau(k) {
+    if (!k) return '';
+    if ((archive[k] || {}).bc) return k;
+    return kys().filter(x => x < k && archive[x].bc)[0] || kys().find(x => archive[x].bc) || '';
+  }
+  const bcMoCau = {};
+  function bcCau(k) {
+    const mk = bcMau(k); if (!mk || !BCX) return null;
+    const bc = archive[mk].bc;
+    if (bc.cau) return bc.cau;
+    if (!bcMoCau[mk]) {
+      bcMoCau[mk] = 'dang';
+      layBC(mk).then(ws => { if (!ws) throw new Error('chưa có bản sheet trên máy này / hệ thống'); bc.cau = BCX.cauTruc(ws); bcMoCau[mk] = ''; touch(mk); renderBaoCao(); })
+        .catch(x => { bcMoCau[mk] = 'loi'; msg($('bcMsg'), `Không mở được sheet mẫu "${esc(bc.sheet)}": ${esc(x.message || x)} — thả lại file tổng hợp vào ô ③ (Nạp file KPI).`); });
+    }
+    return null;
+  }
+  const bcData = k => { const e = archive[k]; return e.baoCao || (e.baoCao = { ds: [], sua: {}, alias: {} }); };
+  function bcAlias() { const m = {}; kys().slice().reverse().forEach(x => Object.assign(m, ((archive[x] || {}).baoCao || {}).alias || {})); return m; }
+  const bcTenLoai = (loai, cau) => (BCX.TEN_LOAI[loai]) || ((cau && cau.cot.find(o => o.loai === loai)) || {}).ten || loai;
+  function bcViTri(x, cau) {
+    if (!x.ma) return { loi: 'Chưa rõ nhân viên — chọn ở cột Nhân viên' };
+    if (!cau.nv.some(n => n.ma === x.ma)) return { loi: 'Nhân viên này không có dòng trong sheet BC' };
+    if (x.tuan === 0) return { loi: 'Báo cáo của tháng trước — không tính vào kỳ này' };
+    if (x.tuan === -1) return { loi: 'Ngày báo cáo sau tháng của kỳ — không tính' };
+    if (!x.tuan) return { loi: 'Chưa rõ ngày — chọn tuần' };
+    const o = cau.cot.find(c => c.nhom === x.tuan - 1 && c.loai === x.loai);
+    if (!o) return { loi: `Tuần ${x.tuan} trong sheet không có cột "${bcTenLoai(x.loai, cau)}" — đổi tuần / loại nếu đọc sai` };
+    return { c: o.c };
+  }
+  function bcDem(k, cau) {
+    const d = (archive[k] || {}).baoCao || {}, sua = d.sua || {}, tu = {}, canh = {};
+    (d.ds || []).forEach(x => {
+      const v = bcViTri(x, cau); canh[x.id] = v.loi || '';
+      if (x.bo || !v.c) return;
+      const o = tu[x.ma] = tu[x.ma] || {}; (o[v.c] = o[v.c] || new Set()).add(x.ngay || x.id);
+    });
+    const auto = {}, cuoi = {};
+    cau.nv.forEach(n => {
+      if (!n.ma) return; auto[n.ma] = {}; cuoi[n.ma] = {};
+      cau.cot.forEach(o => { const a = tu[n.ma] && tu[n.ma][o.c] ? tu[n.ma][o.c].size : 0, s = sua[n.ma + '|' + o.c]; auto[n.ma][o.c] = a; cuoi[n.ma][o.c] = s !== undefined ? s : a; });
+    });
+    return { auto, cuoi, canh };
+  }
+  const dmy4 = s => s ? `${s.slice(8, 10)}/${s.slice(5, 7)}/${s.slice(0, 4)}` : '';
+  function renderBaoCao() {
+    const k = cur(); if (!k || !BCX || !$('bcGrid')) return;
+    const mk = bcMau(k), cau = bcCau(k), B = BCX.tuanCua(k);
+    $('bcMau').innerHTML = (mk ? `Mẫu: sheet <b>${esc(archive[mk].bc.sheet)}</b>${mk !== k ? ` của kỳ ${kyLabel(mk)} — khi xuất đổi tên thành "${bcViDu(k)}"` : ''}. Khi bấm <b>Xuất Excel</b>, sheet này được đổi nhãn tuần theo ${kyLabel(k)}, xóa số cũ và điền số dưới đây.`
+      : `<span class="tk-err" style="display:inline-block;margin:0">Chưa có sheet mẫu "${bcViDu(k)}" — bấm <b>Nạp file KPI</b> rồi thả file tổng hợp có sheet đó vào ô ③.</span>`)
+      + `<br>Tuần của ${kyLabel(k)}: ${B.map((b, i) => `<b>T${i + 1}</b> ${b.tu.slice(8)}/${b.tu.slice(5, 7)}–${b.den.slice(8)}/${b.den.slice(5, 7)}`).join(' · ')} <span class="src">(thứ 2 – thứ 7; tin gửi chủ nhật tính vào tuần vừa xong)</span>`;
+    const nvs = cau ? cau.nv.filter(n => n.ma) : [], giu = $('bcNguoi').value;
+    $('bcNguoi').innerHTML = '<option value="">— theo tên trong tin —</option>' + nvs.map(n => `<option value="${esc(n.ma)}">${esc(n.ten)}${n.bp ? ' · ' + esc(n.bp) : ''}</option>`).join('');
+    $('bcNguoi').value = nvs.some(n => n.ma === giu) ? giu : '';
+    $('bcAnhBox').hidden = !bcAnhUrl; if (bcAnhUrl) $('bcAnh').src = bcAnhUrl;
+    if (!cau) { $('bcTitle').textContent = ''; $('bcGrid').innerHTML = mk ? '<tbody><tr><td style="padding:20px;color:#9ca3af">⏳ Đang mở sheet mẫu…</td></tr></tbody>' : ''; $('bcBody').innerHTML = ''; $('bcXoa').hidden = true; $('bcDsTitle').textContent = 'Tin báo cáo đã đọc'; return; }
+    const d = (archive[k] || {}).baoCao || {}, ds = d.ds || [], sua = d.sua || {}, { auto, cuoi, canh } = bcDem(k, cau);
+    $('bcTitle').textContent = `THỐNG KÊ BÁO CÁO THÁNG ${+k.slice(5)}.${k.slice(2, 4)}_CN HCM`;
+    // bảng giống sheet: tuần -> các cột báo cáo
+    const dauNhom = new Set(cau.nhom.map(g => g.c1));
+    let h1 = '<tr><th rowspan="2" class="r">STT</th><th rowspan="2">Mã NV</th><th rowspan="2" style="min-width:150px">Họ tên</th><th rowspan="2">BP</th>';
+    cau.nhom.forEach((g, i) => { const n = cau.cot.filter(o => o.nhom === i).length; if (n) h1 += `<th class="wk" colspan="${n}">${esc(BCX.nhanTuan(k, i) || '(không dùng tháng này)')}</th>`; });
+    h1 += '<th rowspan="2" class="r">Tổng</th></tr>';
+    const h2 = '<tr>' + cau.cot.map(o => `<th class="ty${dauNhom.has(o.c) ? ' n0' : ''}" title="${esc(o.ten)}">${esc(BCX.TEN_LOAI[o.loai] || o.ten)}</th>`).join('') + '</tr>';
+    const tongCot = {}; let tongAll = 0;
+    const body = cau.nv.map((n, i) => {
+      let tong = 0;
+      const tds = cau.cot.map(o => {
+        if (!n.ma) return `<td${dauNhom.has(o.c) ? ' class="n0"' : ''}></td>`;
+        const key = n.ma + '|' + o.c, v = Number(cuoi[n.ma][o.c]) || 0, a = auto[n.ma][o.c], laSua = key in sua;
+        tong += v; tongCot[o.c] = (tongCot[o.c] || 0) + v;
+        return `<td${dauNhom.has(o.c) ? ' class="n0"' : ''}><input class="cell${laSua ? ' sua' : v ? ' co' : ''}" data-bcma="${esc(n.ma)}" data-bcc="${o.c}" value="${v || ''}" inputmode="numeric" title="${esc(o.ten)}${laSua ? ` — sửa tay (tự đếm: ${a})` : ''}"></td>`;
+      }).join('');
+      tongAll += tong;
+      return `<tr><td class="r">${i + 1}</td><td>${esc(n.ma)}</td><td class="name">${esc(n.ten)}</td><td class="kv-badge">${esc(n.bp)}</td>${tds}<td class="tong">${tong || ''}</td></tr>`;
+    }).join('');
+    const foot = `<tr><td colspan="4">TỔNG CỘNG</td>${cau.cot.map(o => `<td style="text-align:center"${dauNhom.has(o.c) ? ' class="n0"' : ''}>${tongCot[o.c] || ''}</td>`).join('')}<td class="tong">${tongAll || ''}</td></tr>`;
+    $('bcGrid').innerHTML = `<thead>${h1}${h2}</thead><tbody>${body}</tbody><tfoot>${foot}</tfoot>`;
+    // danh sách tin đã đọc
+    const loaiDs = []; cau.cot.forEach(o => { if (!loaiDs.includes(o.loai)) loaiDs.push(o.loai); });
+    const L = ds.slice().sort((a, b) => (a.ngay || a.ngayGui || '9').localeCompare(b.ngay || b.ngayGui || '9') || (a.ma || '').localeCompare(b.ma || '') || (a.ngayGui + a.gio).localeCompare(b.ngayGui + b.gio));
+    const tinh = ds.filter(x => !x.bo && !canh[x.id]).length;
+    $('bcDsTitle').textContent = `Tin báo cáo đã đọc (${ds.length}${ds.length ? ` · ${tinh} tin được tính` : ''})`;
+    $('bcXoa').hidden = !ds.length;
+    $('bcBody').innerHTML = L.length ? L.map(x => {
+      const loi = canh[x.id], lo = loaiDs.includes(x.loai) ? loaiDs : [...loaiDs, x.loai];
+      return `<tr class="${x.bo || loi ? 'off' : ''}${loi && !x.bo ? ' kiem' : ''}" data-id="${esc(x.id)}"><td style="text-align:center"><input type="checkbox" data-bc="bo"${x.bo ? '' : ' checked'} title="Tính tin này"></td>
+        <td style="white-space:nowrap">${esc(dmy4(x.ngayGui))}${x.gio ? `<div class="src">${esc(x.gio)}</div>` : ''}</td>
+        <td>${esc(x.nguoi || '—')}</td>
+        <td><select class="cell" data-bc="ma"><option value="">— chọn —</option>${nvs.map(n => `<option value="${esc(n.ma)}"${n.ma === x.ma ? ' selected' : ''}>${esc(n.ten)}</option>`).join('')}</select></td>
+        <td><select class="cell" data-bc="loai">${lo.map(l => `<option value="${esc(l)}"${l === x.loai ? ' selected' : ''}>${esc(bcTenLoai(l, cau))}</option>`).join('')}</select></td>
+        <td><input class="cell d" type="date" data-bc="ngay" value="${esc(x.ngay || '')}" title="${x.ngayRo ? 'Ngày cuối của kỳ báo cáo ghi trong tin' : 'Ngày gửi tin'}"></td>
+        <td><select class="cell" data-bc="tuan"><option value=""${x.tuan === '' ? ' selected' : ''}>—</option><option value="0"${x.tuan === 0 ? ' selected' : ''}>tháng trước</option>${B.map((b, i) => `<option value="${i + 1}"${x.tuan === i + 1 ? ' selected' : ''}>T${i + 1}</option>`).join('')}</select></td>
+        <td class="bc-nd">${esc(x.nd)}<div class="src">${esc(x.nguon || '')}</div></td>
+        <td style="white-space:normal;max-width:240px" class="src">${loi ? '⚠ ' + esc(loi) : ''}</td>
+        <td><button class="b sm del" type="button" data-bcxoa="1" title="Xóa tin này">×</button></td></tr>`;
+    }).join('') : `<tr><td colspan="10" style="text-align:center;color:#9ca3af;padding:20px">Kỳ ${kyLabel(k)} chưa có tin báo cáo nào — thả ảnh chụp nhóm Viber hoặc dán chữ copy vào ô phía trên.</td></tr>`;
+  }
+  function bcCtx(k, cau, state) {
+    const ma = $('bcNguoi').value;
+    return { k, nv: cau.nv, alias: bcAlias(), nguoi: (state && state.nguoi) || (ma ? { raw: '', ma } : null), ngayGui: (state && state.ngayGui) || $('bcNgay').value || '' };
+  }
+  function bcThem(k, items, nguon) {
+    const d = bcData(k); let moi = 0;
+    items.forEach(x => { x.id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6); x.nguon = nguon; if (BCX.gopTin(d.ds, x)) moi++; });
+    return moi;
+  }
+  function bcTomTat(r) {
+    const chuaRo = r.items.filter(x => !x.ma).length, khongNgay = r.items.filter(x => x.tuan === '').length;
+    return `đọc được <b>${r.items.length}</b> báo cáo${r.moi < r.items.length ? ` (${r.items.length - r.moi} tin đã có, bỏ qua)` : ''}${r.khac ? ` · ${r.khac} tin khác (không phải báo cáo) bỏ qua` : ''}`
+      + (chuaRo ? ` · ⚠ ${chuaRo} tin chưa nhận ra người gửi` : '') + (khongNgay ? ` · ⚠ ${khongNgay} tin chưa rõ ngày` : '');
+  }
+  // ảnh chụp Viber -> chữ theo thứ tự trên ảnh, kèm dòng "@@NGAY …" (dòng ngày nền xám) và "@@NGUOI …" (tên cạnh ảnh đại diện)
+  function nhiPhan(g, W, H, dao) {
+    const im = g.getImageData(0, 0, W, H), d = im.data;
+    for (let i = 0; i < d.length; i += 4) { const l = d[i] * .3 + d[i + 1] * .59 + d[i + 2] * .11, v = dao ? (l > 215 ? 0 : 255) : (l < 190 ? 0 : 255); d[i] = d[i + 1] = d[i + 2] = v; }
+    g.putImageData(im, 0, 0);
+  }
+  async function docAnhViber(file, worker) {
+    const url = URL.createObjectURL(file);
+    const img = await new Promise((ok, bad) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => bad(new Error('không mở được ảnh')); i.src = url; });
+    const w = img.naturalWidth, h = img.naturalHeight;
+    const c1 = document.createElement('canvas'); c1.width = w; c1.height = h;
+    const g1 = c1.getContext('2d', { willReadFrequently: true }); g1.fillStyle = '#fff'; g1.fillRect(0, 0, w, h); g1.drawImage(img, 0, 0);
+    const vien = BCX.timVien(g1, w, h), ava = BCX.timAvatar(g1, w, h), dong = [];
+    const vung = async (b, sc, dao) => {
+      const W = b.x2 - b.x1 + 1, H = b.y2 - b.y1 + 1; if (W < 8 || H < 6) return '';
+      const c = document.createElement('canvas'); c.width = Math.round(W * sc) + 24; c.height = Math.round(H * sc) + 24;
+      const g = c.getContext('2d', { willReadFrequently: true }); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.imageSmoothingQuality = 'high';
+      g.drawImage(img, b.x1, b.y1, W, H, 12, 12, Math.round(W * sc), Math.round(H * sc));
+      nhiPhan(g, c.width, c.height, dao);
+      await worker.setParameters({ tessedit_pageseg_mode: '7' });
+      return (await worker.recognize(c)).data.text.replace(/\s+/g, ' ').trim();
+    };
+    for (const b of vien) { const p = Math.round((b.y2 - b.y1) / 2), t = await vung({ x1: b.x1 + p, x2: b.x2 - p, y1: b.y1, y2: b.y2 }, 3, true); if (t) dong.push({ y: b.y1, x: -1, t: '@@NGAY ' + t }); }
+    for (const a of ava) { const t = await vung({ x1: Math.min(w - 2, a.x2 + 6), x2: Math.min(w - 1, a.x2 + 6 + Math.round(w * 0.45)), y1: Math.max(0, a.cy - 12), y2: Math.min(h - 1, a.cy + 12) }, 3, false); if (t) dong.push({ y: a.y1, x: -1, t: '@@NGUOI ' + t }); }
+    const sc = Math.min(3, Math.max(1.5, 1800 / w));
+    const c = document.createElement('canvas'); c.width = Math.round(w * sc); c.height = Math.round(h * sc);
+    const g = c.getContext('2d', { willReadFrequently: true }); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.imageSmoothingQuality = 'high'; g.drawImage(img, 0, 0, c.width, c.height);
+    vien.forEach(b => g.fillRect(b.x1 * sc - 2, b.y1 * sc - 2, (b.x2 - b.x1 + 1) * sc + 4, (b.y2 - b.y1 + 1) * sc + 4));
+    nhiPhan(g, c.width, c.height, false);
+    await worker.setParameters({ tessedit_pageseg_mode: '3' });
+    const r = await worker.recognize(c, {}, { text: true, blocks: true });
+    let co = 0;
+    (r.data.blocks || []).forEach(bl => (bl.paragraphs || []).forEach(p => (p.lines || []).forEach(l => { const t = (l.text || '').trim(); if (t) { co++; dong.push({ y: l.bbox.y0 / sc, x: l.bbox.x0 / sc, t }); } })));
+    if (!co) String(r.data.text || '').split('\n').forEach((t, i) => { if (t.trim()) dong.push({ y: 1e6 + i, x: 0, t: t.trim() }); });
+    dong.sort((a, b) => a.y - b.y || a.x - b.x);
+    return { text: dong.map(x => x.t).join('\n'), url };
+  }
+  let bcDang = false, bcAnhUrl = '';
+  async function napBaoCao(files) {
+    const k = cur(); if (!k || !BCX) return;
+    if (bcDang) { msg($('bcMsg'), '⏳ Đang đọc ảnh trước, chờ xong rồi thả tiếp.', true); return; }
+    const arr = [...(files || [])].filter(f => /^image\//.test(f.type || '') || /\.(png|jpe?g|webp|bmp|gif|jfif)$/i.test(f.name || ''));
+    if (!arr.length) { msg($('bcMsg'), 'Ô này nhận <b>ảnh</b> chụp màn hình (png, jpg, webp…). Chữ copy từ Viber thì dán vào ô bên phải rồi bấm <b>Đọc đoạn chữ</b>.'); return; }
+    const cau = bcCau(k);
+    if (!cau) { msg($('bcMsg'), bcMau(k) ? '⏳ Đang mở sheet mẫu — thử lại sau vài giây.' : `Chưa có sheet mẫu "${bcViDu(k)}" — bấm <b>Nạp file KPI</b> rồi thả file tổng hợp có sheet đó vào ô ③.`); return; }
+    bcDang = true;
+    const kq = [], loi = []; let worker = null, state = null;
+    try {
+      msg($('bcMsg'), '⏳ Đang tải bộ nhận dạng chữ (lần đầu khoảng 10–30 giây)…', true);
+      if (!window.Tesseract) await loadScript('https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js');
+      worker = await window.Tesseract.createWorker('vie', 1);
+      for (let i = 0; i < arr.length; i++) {
+        const f = arr[i], ten = f.name && !/^image\.(png|jpe?g)$/i.test(f.name) ? f.name : `ảnh dán ${new Date().toLocaleTimeString('vi-VN')}`;
+        msg($('bcMsg'), `⏳ Đang đọc ảnh ${i + 1}/${arr.length}: <b>${esc(ten)}</b>…`, true);
+        try {
+          const { text, url } = await docAnhViber(f, worker);
+          const r = BCX.docChu(text, bcCtx(k, cau, state)); state = r.state;
+          r.moi = bcThem(k, r.items, ten); kq.push({ ten, r });
+          if (bcAnhUrl) URL.revokeObjectURL(bcAnhUrl); bcAnhUrl = url;
+        } catch (x) { loi.push(`${esc(ten)}: ${esc(x.message || x)}`); }
+      }
+    } catch (x) { loi.push('Không tải được bộ nhận dạng chữ: ' + esc(x.message || x)); }
+    finally { if (worker) { try { await worker.terminate(); } catch (x) {} } bcDang = false; }
+    if (kq.some(o => o.r.items.length)) touch(k);
+    msg($('bcMsg'), kq.map(o => `✓ <b>${esc(o.ten)}</b>: ${bcTomTat(o.r)}.`).join('<br>')
+      + (kq.length ? '<br>Đối chiếu bảng tin bên dưới với ảnh; sai người / loại / tuần thì chọn lại, bỏ tick tin không tính.' : '')
+      + (loi.length ? `<br>❌ Không đọc được: ${loi.join('<br>')}` : ''), !loi.length && !kq.some(o => o.r.items.some(x => !x.ma || x.tuan === '')));
+    renderAll();
+  }
+  function docDoanChu() {
+    const k = cur(), t = $('bcText').value; if (!k || !BCX) return;
+    if (!t.trim()) { msg($('bcMsg'), 'Dán chữ copy từ Viber vào ô trước, rồi bấm <b>Đọc đoạn chữ</b>.'); return; }
+    const cau = bcCau(k);
+    if (!cau) { msg($('bcMsg'), bcMau(k) ? '⏳ Đang mở sheet mẫu — thử lại sau vài giây.' : `Chưa có sheet mẫu "${bcViDu(k)}" — bấm <b>Nạp file KPI</b> rồi thả file tổng hợp có sheet đó vào ô ③.`); return; }
+    const r = BCX.docChu(t, bcCtx(k, cau, null)); r.moi = bcThem(k, r.items, 'chữ dán');
+    if (r.items.length) { touch(k); $('bcText').value = ''; }
+    msg($('bcMsg'), r.items.length ? `✓ Đoạn chữ: ${bcTomTat(r)}.` : `Không thấy tin báo cáo nào trong đoạn chữ${r.khac ? ` (${r.khac} tin không có tên loại báo cáo)` : ''}. Tin phải có tên loại báo cáo (vd "BC thu tiền ngay", "BCCL tồn kho SS-TT", "CTKM", "công nợ"…); không có tên người gửi thì chọn ở ô <b>Người gửi</b>.`, r.items.length && !r.items.some(x => !x.ma || x.tuan === ''));
+    renderAll();
+  }
+  const bcZone = $('bcZone');
+  bcZone.addEventListener('click', () => $('bcFile').click());
+  bcZone.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('bcFile').click(); } });
+  bcZone.addEventListener('dragover', e => { e.preventDefault(); bcZone.classList.add('drag'); });
+  bcZone.addEventListener('dragleave', () => bcZone.classList.remove('drag'));
+  bcZone.addEventListener('drop', e => { e.preventDefault(); bcZone.classList.remove('drag'); napBaoCao(e.dataTransfer.files); });
+  $('bcFile').addEventListener('change', () => { napBaoCao($('bcFile').files); $('bcFile').value = ''; });
+  $('bcDoc').addEventListener('click', docDoanChu);
+  // Ctrl+V khi đang mở tab: ảnh -> đọc ảnh; chữ (không đứng trong ô nhập) -> đọc đoạn chữ
+  document.addEventListener('paste', e => {
+    if (tab() !== 'bao-cao' || !cur()) return;
+    const ae = document.activeElement || {}, cd = e.clipboardData || {};
+    const fs = [...(cd.items || [])].filter(it => it.kind === 'file' && /^image\//.test(it.type)).map(it => it.getAsFile()).filter(Boolean);
+    if (fs.length) { if (/^(INPUT|SELECT)$/.test(ae.tagName || '')) return; e.preventDefault(); napBaoCao(fs); return; }
+    if (/^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName || '')) return;
+    const t = cd.getData ? cd.getData('text/plain') : '';
+    if (t && t.trim()) { e.preventDefault(); $('bcText').value = t; docDoanChu(); }
+  });
+  $('bcGrid').addEventListener('change', e => {
+    const t = e.target.closest('[data-bcma]'); if (!t) return;
+    const k = cur(), d = bcData(k), cau = bcCau(k); if (!cau) return;
+    const key = t.dataset.bcma + '|' + t.dataset.bcc, v = t.value.trim(), a = (bcDem(k, cau).auto[t.dataset.bcma] || {})[t.dataset.bcc] || 0;
+    d.sua = d.sua || {};
+    if (v === '' || (Number(v) || 0) === a) delete d.sua[key]; else d.sua[key] = Math.max(0, Math.round(Number(v.replace(',', '.')) || 0));
+    touch(k); const y = window.scrollY; renderBaoCao(); window.scrollTo(0, y);
+  });
+  $('bcBody').addEventListener('change', e => {
+    const t = e.target.closest('[data-bc]'); if (!t) return;
+    const k = cur(), d = bcData(k), x = d.ds.find(v => v.id === t.closest('tr').dataset.id); if (!x) return;
+    const f = t.dataset.bc;
+    if (f === 'bo') x.bo = !t.checked;
+    else if (f === 'ma') {
+      x.ma = t.value;
+      const ten = BCX.tenKey(x.nguoi || '');
+      if (ten && t.value) { d.alias = d.alias || {}; d.alias[ten] = t.value; d.ds.forEach(v => { if (BCX.tenKey(v.nguoi || '') === ten) v.ma = t.value; }); }
+    } else if (f === 'loai') x.loai = t.value;
+    else if (f === 'ngay') { x.ngay = t.value; x.ngayRo = !!t.value; x.tuan = BCX.tuanSo(k, t.value); delete x.tuanTay; }
+    else if (f === 'tuan') { x.tuan = t.value === '' ? '' : Number(t.value); x.tuanTay = true; }
+    touch(k); const y = window.scrollY; renderBaoCao(); window.scrollTo(0, y);
+  });
+  $('bcBody').addEventListener('click', e => {
+    if (!e.target.closest('[data-bcxoa]')) return;
+    const k = cur(), d = bcData(k), id = e.target.closest('tr').dataset.id;
+    d.ds = d.ds.filter(v => v.id !== id); touch(k); renderBaoCao();
+  });
+  $('bcXoa').addEventListener('click', () => {
+    const k = cur(), d = (archive[k] || {}).baoCao; if (!d) return;
+    if (!confirm(`Xóa toàn bộ ${d.ds.length} tin báo cáo và số sửa tay của kỳ ${kyLabel(k)}? (Tên Viber đã gán cho nhân viên vẫn giữ.)`)) return;
+    d.ds = []; d.sua = {}; if (bcAnhUrl) URL.revokeObjectURL(bcAnhUrl); bcAnhUrl = ''; msg($('bcMsg'), ''); touch(k); renderBaoCao();
   });
 
   if (location.hash === '#nap-du-lieu') startOpen = true;
