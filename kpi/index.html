@@ -381,7 +381,13 @@
               <div class="tw"><table class="dt bcg" id="bcGrid"></table></div>
               <div class="tk-card-body" style="padding-bottom:6px"><h4 style="margin:0;font-size:13px" id="bcDsTitle">Tin báo cáo đã đọc</h4><div class="src">Sai người / loại / tuần thì chọn lại ở từng dòng; bỏ tick để không tính. Chọn đúng nhân viên cho một tên Viber thì các lần sau tự nhận.</div></div>
               <div class="tw"><table class="dt"><thead><tr><th>Tính</th><th>Ngày gửi</th><th>Người gửi (Viber)</th><th>Nhân viên</th><th>Loại báo cáo</th><th>Ngày BC</th><th>Tuần</th><th>Nội dung đọc được</th><th>Ghi chú</th><th></th></tr></thead><tbody id="bcBody"></tbody></table></div>
-              <div class="tk-card-body"><button class="b sm del" type="button" id="bcXoa" hidden>Xóa toàn bộ tin báo cáo kỳ này</button></div>
+              <div class="tk-card-body">
+                <details id="bcTk"><summary style="cursor:pointer;font-size:13px;font-weight:600;color:#1e3a8a">Từ khóa nhận loại báo cáo — thêm cách viết tắt của nhân viên</summary>
+                  <div class="src" style="margin:6px 0">Tin có một trong các chữ này (không phân biệt hoa thường, có dấu hay không) thì được tính vào cột tương ứng. Nhân viên viết tắt kiểu khác thì gõ thêm vào ô bên phải, cách nhau dấu phẩy — áp dụng cho ảnh / chữ đọc từ lúc thêm trở đi (tin đã đọc thì xóa rồi thả lại).</div>
+                  <div class="tw"><table class="dt"><thead><tr><th>Cột trong sheet</th><th>Trang tự nhận khi tin có chữ</th><th style="min-width:260px">Thêm cách viết của nhân viên</th></tr></thead><tbody id="bcTkBody"></tbody></table></div>
+                </details>
+              </div>
+              <div class="tk-card-body" style="padding-top:0"><button class="b sm del" type="button" id="bcXoa" hidden>Xóa toàn bộ tin báo cáo kỳ này</button></div>
             </div>
 
             <div data-pane="danh-sach" hidden>
@@ -423,9 +429,9 @@
 <script src="../assets/layout.js?v=20261205a"></script>
 <script src="../cham-cong/engine.js?v=20261006h"></script>
 <script src="engine.js?v=20261205d"></script>
-<script src="bao-cao.js?v=20261205b"></script>
+<script src="bao-cao.js?v=20261205c"></script>
 <script src="xuat-excel.js?v=20261205c"></script>
-<script src="app.js?v=20261205i"></script>
+<script src="app.js?v=20261205j"></script>
 <script src="quy.js?v=20261010b"></script>
 </body>
 </html>

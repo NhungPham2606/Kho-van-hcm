@@ -833,6 +833,8 @@
     napBaoCao(files);
   }
   const bcData = k => { const e = archive[k]; return e.baoCao || (e.baoCao = { ds: [], sua: {}, alias: {} }); };
+  // từ khóa người dùng thêm cho từng loại (gộp mọi kỳ, kỳ sau đè kỳ trước)
+  function bcTuKhoa() { const m = {}; kys().slice().reverse().forEach(x => Object.assign(m, ((archive[x] || {}).baoCao || {}).tuKhoa || {})); Object.keys(m).forEach(l => { if (!String(m[l] || '').trim()) delete m[l]; }); return m; }
   function bcAlias() { const m = {}; kys().slice().reverse().forEach(x => Object.assign(m, ((archive[x] || {}).baoCao || {}).alias || {})); return m; }
   const bcTenLoai = (loai, cau) => (BCX.TEN_LOAI[loai]) || ((cau && cau.cot.find(o => o.loai === loai)) || {}).ten || loai;
   function bcViTri(x, cau) {
@@ -895,6 +897,8 @@
     $('bcGrid').innerHTML = `<thead>${h1}${h2}</thead><tbody>${body}</tbody><tfoot>${foot}</tfoot>`;
     // danh sách tin đã đọc
     const loaiDs = []; cau.cot.forEach(o => { if (!loaiDs.includes(o.loai)) loaiDs.push(o.loai); });
+    const tk = bcTuKhoa();
+    $('bcTkBody').innerHTML = loaiDs.map(l => `<tr><td>${esc(bcTenLoai(l, cau))}</td><td style="white-space:normal;max-width:360px">${esc(BCX.TU_KHOA[l] || '— (cột riêng của sheet, chưa có từ khóa)')}</td><td><input class="cell txt" type="text" data-bctk="${esc(l)}" value="${esc(tk[l] || '')}" placeholder="vd ${l === 'ctkm' ? 'km hcm, bc km' : 'viết tắt 1, viết tắt 2'}"></td></tr>`).join('');
     const L = ds.slice().sort((a, b) => (a.ngay || a.ngayGui || '9').localeCompare(b.ngay || b.ngayGui || '9') || (a.ma || '').localeCompare(b.ma || '') || (a.ngayGui + a.gio).localeCompare(b.ngayGui + b.gio));
     const tinh = ds.filter(x => !x.bo && !canh[x.id]).length;
     $('bcDsTitle').textContent = `Tin báo cáo đã đọc (${ds.length}${ds.length ? ` · ${tinh} tin được tính` : ''})`;
@@ -915,7 +919,7 @@
   }
   function bcCtx(k, cau, state) {
     const ma = $('bcNguoi').value;
-    return { k, nv: cau.nv, alias: bcAlias(), nguoi: (state && state.nguoi) || (ma ? { raw: '', ma } : null), ngayGui: (state && state.ngayGui) || $('bcNgay').value || '' };
+    return { k, nv: cau.nv, alias: bcAlias(), tuKhoa: bcTuKhoa(), nguoi: (state && state.nguoi) || (ma ? { raw: '', ma } : null), ngayGui: (state && state.ngayGui) || $('bcNgay').value || '' };
   }
   function bcThem(k, items, nguon) {
     const d = bcData(k); let moi = 0;
@@ -1056,6 +1060,13 @@
     if (!e.target.closest('[data-bcxoa]')) return;
     const k = cur(), d = bcData(k), id = e.target.closest('tr').dataset.id;
     d.ds = d.ds.filter(v => v.id !== id); touch(k); renderBaoCao();
+  });
+  $('bcTkBody').addEventListener('change', e => {
+    const t = e.target.closest('[data-bctk]'); if (!t) return;
+    const k = cur(), d = bcData(k); d.tuKhoa = d.tuKhoa || {};
+    d.tuKhoa[t.dataset.bctk] = t.value.trim();
+    // (xóa trống ở kỳ này -> ô trống đè lên từ khóa của kỳ trước khi gộp, tức là bỏ từ khóa đó)
+    touch(k); msg($('bcMsg'), `Đã lưu từ khóa cho "${esc(bcTenLoai(t.dataset.bctk, bcCau(k)))}" — dùng cho ảnh / chữ đọc từ bây giờ.`, true);
   });
   $('bcXoa').addEventListener('click', () => {
     const k = cur(), d = (archive[k] || {}).baoCao; if (!d) return;

@@ -10,35 +10,49 @@
   // ------------------------------------------------------------ loại báo cáo
   // khóa, tên ngắn (hiển thị), từ khóa (chữ đã bỏ dấu). Thứ tự = ưu tiên khi một tin khớp nhiều loại
   // (vd "báo cáo tồn kho SS-TT" là BCCL chứ không phải BC tồn kho cuối tháng).
+  // (chữ đã bỏ dấu, "_" "." thành khoảng trắng: "BCCL_TonKho.xlsx" -> "bccl tonkho xlsx"); cột 4 = từ khóa hiển thị cho người dùng xem
   const LOAI = [
-    ['bccl', 'BCCL tồn kho SS-TT', /\bbccl\b|chenh lech|\bss\s*[-–\/&]?\s*tt\b|\btt\s*[-–\/&]?\s*ss\b/],
-    ['thuTien', 'Thu tiền ngay', /thu tien ngay/],
-    ['tdv', 'Báo lỗi / đơn hàng TDV', /khong phat sinh|bao loi|\btdv\b/],
-    ['ctkm', 'CTKM', /\bct\s?km\b|\bctkm\b|khuyen mai/],
-    ['quy', 'Kiểm kê quỹ / sao kê', /kiem ke quy|sao ke|ton quy|quy tien mat/],
-    ['chamCong', 'Chấm công / PC', /cham cong|cham pc|phu cap|ngoai gio/],
-    ['kkKho', 'Kiểm kê kho', /kiem ke kho/],
-    ['congNo', 'Công nợ giao ban', /cong no|giao ban/],
-    ['vat', 'VAT đầu ra-vào', /\bvat\b|dau ra|dau vao/],
-    ['ksdb', 'Hàng KSĐB', /\bksdb\b|kiem soat dac biet/],
-    ['tinhTrang', 'Tình trạng giao hàng', /tinh trang giao/],
-    ['bangKe', 'Bảng kê vận chuyển', /bang ke|van chuyen/],
-    ['canHan', 'Hàng cận hạn', /can han|can date|hang can\b/],
-    ['huy', 'Hàng hủy', /hang huy|huy hang|xuat huy/],
-    ['khoAo', 'Kho ảo', /kho ao/],
-    ['tonKho', 'BC tồn kho', /ton kho/],
+    ['bccl', 'BCCL tồn kho SS-TT', /\bbccl|chenh lech|\bss\s*[-–\/&]?\s*tt\b|\btt\s*[-–\/&]?\s*ss\b/, 'BCCL, chênh lệch, SS-TT, TT-SS'],
+    ['thuTien', 'Thu tiền ngay', /thu tien ngay/, 'thu tiền ngay'],
+    ['tdv', 'Báo lỗi / đơn hàng TDV', /khong phat sinh|bao loi|\btdv\b/, 'không phát sinh, báo lỗi, TDV'],
+    ['ctkm', 'CTKM', /ctkm|\bct\s?km\b|khuyen mai/, 'CTKM, CT KM, khuyến mãi'],
+    ['quy', 'Kiểm kê quỹ / sao kê', /kiem ke quy|sao ke|ton quy|quy tien mat/, 'kiểm kê quỹ, sao kê, tồn quỹ, quỹ tiền mặt'],
+    ['chamCong', 'Chấm công / PC', /cham cong|cham pc|phu cap|ngoai gio/, 'chấm công, chấm PC, phụ cấp, ngoài giờ'],
+    ['kkKho', 'Kiểm kê kho', /kiem ke kho/, 'kiểm kê kho'],
+    ['congNo', 'Công nợ giao ban', /cong no|giao ban/, 'công nợ, giao ban'],
+    ['vat', 'VAT đầu ra-vào', /\bvat\b|dau ra|dau vao/, 'VAT, đầu ra, đầu vào'],
+    ['ksdb', 'Hàng KSĐB', /ksdb|kiem soat dac biet/, 'KSĐB, kiểm soát đặc biệt'],
+    ['tinhTrang', 'Tình trạng giao hàng', /tinh trang giao/, 'tình trạng giao'],
+    ['bangKe', 'Bảng kê vận chuyển', /bang ke|van chuyen/, 'bảng kê, vận chuyển'],
+    ['canHan', 'Hàng cận hạn', /can han|can date|hang can\b/, 'cận hạn, cận date, hàng cận'],
+    ['huy', 'Hàng hủy', /hang huy|huy hang|xuat huy/, 'hàng hủy, hủy hàng, xuất hủy'],
+    ['khoAo', 'Kho ảo', /kho ao/, 'kho ảo'],
+    ['tonKho', 'BC tồn kho', /ton kho/, 'tồn kho'],
   ];
-  const TEN_LOAI = {}; LOAI.forEach(([k, t]) => { TEN_LOAI[k] = t; });
+  const TEN_LOAI = {}, TU_KHOA = {}; LOAI.forEach(([k, t, , kw]) => { TEN_LOAI[k] = t; TU_KHOA[k] = kw; });
+  const chuanHoa = text => boDau(text).replace(/[_.]+/g, ' ').replace(/\s+/g, ' ');
+  // từ khóa người dùng thêm: { loai: 'ctkm cnhcm, km hcm' } -> { loai: [RegExp] }
+  const reThem = {};
+  function tuThem(them) {
+    const out = {};
+    Object.keys(them || {}).forEach(k => {
+      const ds = String(them[k] || '').split(/[,;\n]+/).map(x => chuanHoa(x).trim()).filter(x => x.length >= 2);
+      if (ds.length) out[k] = ds.map(x => reThem[x] || (reThem[x] = new RegExp('(?<![a-z0-9])' + x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/ /g, '\\s*') + '(?![a-z0-9])')));
+    });
+    return out;
+  }
   function loaiCua(text) {
-    const s = boDau(text).replace(/\s+/g, ' ');
+    const s = chuanHoa(text);
     for (const [k, , re] of LOAI) if (re.test(s)) return k;
     return '';
   }
   // mọi loại báo cáo nhắc trong 1 tin (vd "gửi tồn kho … và hàng cận xin xuất hủy" -> tồn kho + cận hạn + hàng hủy).
   // "tồn kho SS-TT" là BCCL, không tính thêm BC tồn kho; tin khớp quá 3 loại (thường là chữ đọc từ ảnh bảng) chỉ lấy loại đầu.
-  function cacLoai(text) {
-    const s = boDau(text).replace(/\s+/g, ' ');
+  function cacLoai(text, them) {
+    const s = chuanHoa(text);
     let ds = LOAI.filter(([, , re]) => re.test(s)).map(([k]) => k);
+    const t = tuThem(them);
+    Object.keys(t).forEach(k => { if (!ds.includes(k) && t[k].some(re => re.test(s))) ds.push(k); });
     if (ds.includes('bccl')) ds = ds.filter(k => k !== 'tonKho');
     return ds.length > 3 ? ds.slice(0, 1) : ds;
   }
@@ -202,7 +216,7 @@
       const t = buf.join(' ').replace(/\s+/g, ' ').trim(); buf = [];
       const g = gio; gio = '';
       if (!t || t.length < 4) return;
-      const ds = cacLoai(t);
+      const ds = cacLoai(t, ctx.tuKhoa);
       if (!ds.length) { khac++; return; }
       const ngayRo = ngayTrongChu(t, k, ngayGui), ngay = ngayRo || ngayGui;
       ds.forEach(loai => gopTin(items, { ngayGui, gio: g, nguoi: nguoi ? nguoi.raw : '', ma: nguoi ? nguoi.ma : '', loai, ngay, ngayRo: !!ngayRo, tuan: tuanSo(k, ngay), nd: t.slice(0, 220) }));
@@ -385,7 +399,7 @@
     return out.sort((a, b) => a.y1 - b.y1);
   }
 
-  const api = { boDau, LOAI, TEN_LOAI, loaiCua, cacLoai, loaiCot, tuanCua, tuanSo, nhanTuan, ngayPhanCach, ngayTrongChu, tenKey, timNV, dongTen, tenTrongDong, timTrung, gopTin, docChu, txt, cauTruc, dien, timVien, timAvatar };
+  const api = { boDau, LOAI, TEN_LOAI, TU_KHOA, loaiCua, cacLoai, loaiCot, tuanCua, tuanSo, nhanTuan, ngayPhanCach, ngayTrongChu, tenKey, timNV, dongTen, tenTrongDong, timTrung, gopTin, docChu, txt, cauTruc, dien, timVien, timAvatar };
   root.KPI_BC = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);
