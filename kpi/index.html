@@ -359,7 +359,7 @@
                     <div class="tk-zone small" id="bcZone" tabindex="0" role="button" aria-label="Thả ảnh chụp nhóm Viber">
                       <h4>Thả ảnh chụp màn hình nhóm Viber vào đây</h4>
                       <p>Hoặc mở tab này rồi bấm <b>Ctrl + V</b> để dán ảnh chụp. Thả được nhiều ảnh cùng lúc (cuộn và chụp lần lượt cả tháng) — tin trùng tự bỏ qua.
-                        Trang đọc <b>ngày</b> (dòng "Saturday, 07 November 2026"), <b>người gửi</b>, <b>loại báo cáo</b> và khoảng ngày ghi trong tin (vd "tuần 01-06.11/2026") để xếp vào đúng tuần.</p>
+                        Trang đọc <b>ngày gửi</b> (dòng xám "Saturday, 07 November 2026" — là ngày báo cáo, dùng để xếp tuần; ngày ghi trong nội dung tin không tính), <b>người gửi</b> và <b>loại báo cáo</b>. Chụp ảnh nhớ lấy cả dòng ngày.</p>
                     </div>
                     <input type="file" id="bcFile" accept="image/*" multiple hidden>
                   </div>
@@ -380,7 +380,7 @@
               <div class="pick-bar"><span>Số trong bảng = <b>số lần nộp</b> của từng loại báo cáo trong tuần (tự đếm từ tin đã đọc, mỗi ngày báo cáo tính 1 lần). Gõ số để sửa tay (ô vàng), xóa trống để lấy lại số tự đếm.</span></div>
               <div class="tw"><table class="dt bcg" id="bcGrid"></table></div>
               <div class="tk-card-body" style="padding-bottom:6px"><h4 style="margin:0;font-size:13px" id="bcDsTitle">Tin báo cáo đã đọc</h4><div class="src">Sai người / loại / tuần thì chọn lại ở từng dòng; bỏ tick để không tính. Chọn đúng nhân viên cho một tên Viber thì các lần sau tự nhận.</div></div>
-              <div class="tw"><table class="dt"><thead><tr><th>Tính</th><th>Ngày gửi</th><th>Người gửi (Viber)</th><th>Nhân viên</th><th>Loại báo cáo</th><th>Ngày BC</th><th>Tuần</th><th>Nội dung đọc được</th><th>Ghi chú</th><th></th></tr></thead><tbody id="bcBody"></tbody></table></div>
+              <div class="tw"><table class="dt"><thead><tr><th>Tính</th><th>Ngày gửi</th><th>Người gửi (Viber)</th><th>Nhân viên</th><th>Loại báo cáo</th><th>Ngày tính</th><th>Tuần</th><th>Nội dung đọc được</th><th>Ghi chú</th><th></th></tr></thead><tbody id="bcBody"></tbody></table></div>
               <div class="tk-card-body">
                 <details id="bcTk"><summary style="cursor:pointer;font-size:13px;font-weight:600;color:#1e3a8a">Từ khóa nhận loại báo cáo — thêm cách viết tắt của nhân viên</summary>
                   <div class="src" style="margin:6px 0">Tin có một trong các chữ này (không phân biệt hoa thường, có dấu hay không) thì được tính vào cột tương ứng. Nhân viên viết tắt kiểu khác thì gõ thêm vào ô bên phải, cách nhau dấu phẩy — áp dụng cho ảnh / chữ đọc từ lúc thêm trở đi (tin đã đọc thì xóa rồi thả lại).</div>
@@ -429,9 +429,9 @@
 <script src="../assets/layout.js?v=20261205a"></script>
 <script src="../cham-cong/engine.js?v=20261006h"></script>
 <script src="engine.js?v=20261205d"></script>
-<script src="bao-cao.js?v=20261205d"></script>
+<script src="bao-cao.js?v=20261205e"></script>
 <script src="xuat-excel.js?v=20261205c"></script>
-<script src="app.js?v=20261205k"></script>
+<script src="app.js?v=20261205l"></script>
 <script src="quy.js?v=20261010b"></script>
 </body>
 </html>

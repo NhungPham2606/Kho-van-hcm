@@ -218,7 +218,9 @@
       if (!t || t.length < 4) return;
       const ds = cacLoai(t, ctx.tuKhoa);
       if (!ds.length) { khac++; return; }
-      const ngayRo = ngayTrongChu(t, k, ngayGui), ngay = ngayRo || ngayGui;
+      // ngày báo cáo = NGÀY GỬI (dòng ngày nền xám trên ảnh / ngày trong đoạn chữ / ô Ngày gửi); ngày ghi trong nội dung tin
+      // ("đến ngày 06/11", "23/11->28/11") không dùng — chỉ dùng khi hoàn toàn không biết ngày gửi.
+      const ngayRo = ngayGui ? '' : ngayTrongChu(t, k, ''), ngay = ngayGui || ngayRo;
       // truocTen: tin nằm trên tên người gửi đầu tiên của đoạn (ảnh bị cắt mất tên) — nơi gọi quyết định bỏ hay giữ
       ds.forEach(loai => gopTin(items, Object.assign({ ngayGui, gio: g, nguoi: nguoi ? nguoi.raw : '', ma: nguoi ? nguoi.ma : '', loai, ngay, ngayRo: !!ngayRo, tuan: tuanSo(k, ngay), nd: t.slice(0, 220) }, coTen ? {} : { truocTen: true })));
     }

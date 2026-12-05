@@ -910,7 +910,7 @@
         <td>${esc(x.nguoi || '—')}</td>
         <td><select class="cell" data-bc="ma"><option value="">— chọn —</option>${nvs.map(n => `<option value="${esc(n.ma)}"${n.ma === x.ma ? ' selected' : ''}>${esc(n.ten)}</option>`).join('')}</select></td>
         <td><select class="cell" data-bc="loai">${lo.map(l => `<option value="${esc(l)}"${l === x.loai ? ' selected' : ''}>${esc(bcTenLoai(l, cau))}</option>`).join('')}</select></td>
-        <td><input class="cell d" type="date" data-bc="ngay" value="${esc(x.ngay || '')}" title="${x.ngayRo ? 'Ngày cuối của kỳ báo cáo ghi trong tin' : 'Ngày gửi tin'}"></td>
+        <td><input class="cell d" type="date" data-bc="ngay" value="${esc(x.ngay || '')}" title="${x.ngayRo ? 'Không thấy ngày gửi — lấy ngày ghi trong tin' : 'Ngày gửi (dòng ngày trên ảnh)'}"></td>
         <td><select class="cell" data-bc="tuan"><option value=""${x.tuan === '' ? ' selected' : ''}>—</option><option value="0"${x.tuan === 0 ? ' selected' : ''}>tháng trước</option>${B.map((b, i) => `<option value="${i + 1}"${x.tuan === i + 1 ? ' selected' : ''}>T${i + 1}</option>`).join('')}</select></td>
         <td class="bc-nd">${esc(x.nd)}<div class="src">${esc(x.nguon || '')}</div></td>
         <td style="white-space:normal;max-width:240px" class="src">${loi ? '⚠ ' + esc(loi) : ''}</td>
