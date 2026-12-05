@@ -57,6 +57,12 @@
     const t = tuThem(them);
     Object.keys(t).forEach(k => { if (!ds.includes(k) && t[k].some(re => re.test(s))) ds.push(k); });
     if (ds.includes('bccl')) ds = ds.filter(k => k !== 'tonKho');
+    // "Em gửi tồn kho 020110 tới ngày 30.11 và hàng cận xin xuất hủy" = báo cáo HÀNG HỦY (người dùng xác nhận, T11/2026):
+    // không tính BC TỒN KHO; "hàng cận (hạn/date) xin (xuất) hủy" cũng không tính thêm BC HÀNG CẬN HẠN
+    if (ds.includes('huy')) {
+      ds = ds.filter(k => k !== 'tonKho');
+      if (/hang can\s+(?:han\s+|date\s+)?(?:xin\s+)?(?:xuat\s+)?huy/.test(s)) ds = ds.filter(k => k !== 'canHan');
+    }
     return ds.length > 3 ? ds.slice(0, 1) : ds;
   }
   // khóa loại của 1 cột trong sheet (cột lạ không có trong bảng trên -> khóa theo chính tên cột)
