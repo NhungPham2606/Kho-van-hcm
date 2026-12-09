@@ -186,7 +186,7 @@ table.ng-table select { font: inherit; font-size: 12px; padding: 2px 4px; border
         <div class="sec-head"><div class="sec-no">NG</div><div>
           <h2>Giao hàng ngoài giờ <span class="who manual">Người duyệt</span></h2>
           <p>Mỗi lần tải file lên, hệ thống lọc các lần trả check <b>sau mốc giờ</b> (T2–T6 sau 17:16, T7 sau 12:00) và tick sẵn những dòng nên tính. Chị chỉ cần bỏ tick dòng không tính rồi bấm <b>Đã duyệt ngày này</b>. Tick được lưu ngay trên hệ thống.</p>
-          <p>Đơn đã tick <b>không tính điểm trong giờ hành chính</b> ở báo cáo tỷ lệ tính công (từ T12/2026). Ngày chưa duyệt thì báo cáo tạm theo dòng tick sẵn; bấm duyệt xong hệ thống tự tính lại báo cáo (không gửi mail).</p>
+          <p>Đơn đã tick <b>không tính vào tỷ lệ tính công</b> (không tính điểm trong giờ, không dùng bù trừ định mức — từ T12/2026). Ngày chưa duyệt thì báo cáo tạm theo dòng tick sẵn; bấm duyệt xong hệ thống tự tính lại báo cáo (không gửi mail).</p>
         </div></div>
         <div class="need-connect" data-need-connect hidden>Chưa kết nối hệ thống — <a href="#cap-nhat">sang mục Cập nhật dữ liệu để kết nối</a> (làm 1 lần trên mỗi máy).</div>
         <div id="ngCard" hidden>
@@ -243,7 +243,7 @@ table.ng-table select { font: inherit; font-size: 12px; padding: 2px 4px; border
                 <label>Không tick sẵn đơn có mã bắt đầu bằng<input type="text" id="ngBoMa" placeholder="FB, BH, PD"></label>
               </div>
               <label class="ng-chk" style="margin-top:10px"><input type="checkbox" id="ngChiXeMay"> Chỉ tick sẵn chuyến <b>xe máy</b></label><br>
-              <label class="ng-chk" style="margin-top:6px"><input type="checkbox" id="ngBuTru"> Đơn đã tick vẫn được dùng <b>bù trừ</b> khi thiếu định mức (như đơn ngoài giờ thường). Bỏ tick ô này = đơn đã tick loại hẳn khỏi tỷ lệ tính công.</label>
+              <label class="ng-chk" style="margin-top:6px"><input type="checkbox" id="ngBuTru"> Cho đơn đã tick được dùng <b>bù trừ</b> khi thiếu định mức. Đang chọn: để trống = đơn đã tick loại hẳn khỏi tỷ lệ tính công.</label>
               <label style="display:block;margin-top:12px">Nhân viên được tính ngoài giờ — mỗi dòng: <code>Mã NV  Họ và tên</code> (tên đúng như cột Người giao hàng)
                 <textarea id="ngNV" rows="10" style="width:100%;margin-top:6px" spellcheck="false"></textarea></label>
               <div class="download-row">
@@ -430,7 +430,7 @@ table.ng-table select { font: inherit; font-size: 12px; padding: 2px 4px; border
 <script src="../assets/flows.js?v=20261209a"></script>
 <script src="../assets/layout.js?v=20261205a"></script>
 <script src="app.js?v=20261209a"></script>
-<script src="ngoai-gio.js?v=20261209a"></script>
+<script src="ngoai-gio.js?v=20261209b"></script>
 <script>
 // Moi dau muc la 1 man hinh rieng, chon qua menu trai (#hash).
 (function () {

@@ -16,7 +16,7 @@
   const DEF_CFG = {
     nhanVien: [], mocThuong: '17:16:00', mocThu7: '12:00:00',
     mucHoTro: [{ denKm: 2, tien: 20000 }, { denKm: 5, tien: 30000 }, { denKm: null, tien: 50000 }],
-    boMaDon: ['FB', 'BH', 'PD'], chiXeMay: true, boTrangThai: ['Không gặp'], donDaTickDuocBuTru: true,
+    boMaDon: ['FB', 'BH', 'PD'], chiXeMay: true, boTrangThai: ['Không gặp'], donDaTickDuocBuTru: false,
   };
   const THU = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
   const fold = s => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/gi, 'd').toLowerCase().replace(/\s+/g, ' ').trim();
@@ -413,7 +413,7 @@
     $('ngTien1').value = (t[0] || {}).tien ?? ''; $('ngTien2').value = (t[1] || {}).tien ?? ''; $('ngTien3').value = (t[2] || {}).tien ?? '';
     $('ngBoMa').value = (cfg.boMaDon || []).join(', ');
     $('ngChiXeMay').checked = !!cfg.chiXeMay;
-    $('ngBuTru').checked = cfg.donDaTickDuocBuTru !== false;
+    $('ngBuTru').checked = cfg.donDaTickDuocBuTru === true;
     $('ngNV').value = cfg.nhanVien.map(n => `${n.ma}\t${n.ten}`).join('\n');
   }
   $('ngCfgSave').addEventListener('click', async () => {
