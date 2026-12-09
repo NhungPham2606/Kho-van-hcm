@@ -13,6 +13,20 @@
 .ng-day small { display: block; color: #6b7280; font-size: 11px; }
 .ng-day.done { background: #def7ec; border-color: #84e1bc; color: #03543f; }
 .ng-day.moi { box-shadow: inset 0 -3px 0 #f59e0b; }
+.ng-day.canh { box-shadow: inset 0 -3px 0 #dc2626; }
+.ng-day.canh::before { content: '⚠ '; color: #dc2626; }
+.ng-canh { margin-top: 14px; padding: 10px 14px; border: 1px solid #e5e7eb; border-radius: 10px; background: #f9fafb; font-size: 13px; }
+.ng-canh.on { border-color: #f8b4b4; background: #fdf2f2; }
+.ng-canh-head { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; }
+.ng-canh-head b { color: #9b1c1c; }
+.ng-canh-t th, .ng-canh-t td { text-align: left; font-size: 12.5px; vertical-align: top; }
+.ng-canh-t td:nth-child(4) { white-space: nowrap; font-size: 12px; }
+.ng-canh-t td:nth-child(5) { white-space: normal; min-width: 300px; }
+.ng-canh-t td:nth-child(6) { white-space: nowrap; }
+.ng-canh-cu { margin-top: 8px; }
+.ng-canh-cu summary { cursor: pointer; color: #4b5563; }
+.ng-xem { color: #1e429f; }
+table.ng-table tr.ng-flash td { background: #fef3c7 !important; transition: background .3s; }
 .ng-day.cur { outline: 2px solid #1a56db; outline-offset: 1px; }
 .ng-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 12px 0; }
 .ng-chk { display: inline-flex; gap: 6px; align-items: center; font-size: 13px; color: #4b5563; }
@@ -207,6 +221,7 @@ button.ng-tag:hover { filter: brightness(.95); text-decoration: underline; }
               <button type="button" class="linkbtn" id="ngReload">Tải lại</button>
             </div>
             <div class="summary-row" id="ngTiles" style="margin-top:14px"></div>
+            <div class="ng-canh" id="ngCanh" hidden></div>
             <div class="ng-days" id="ngDays"></div>
           </div>
 
@@ -227,6 +242,7 @@ button.ng-tag:hover { filter: brightness(.95); text-decoration: underline; }
               </tr></thead><tbody id="ngBody"></tbody><tfoot><tr id="ngFoot"></tr></tfoot></table>
             </div>
             <p class="note" style="margin-top:10px">Dòng mờ = hệ thống <b>không</b> tick sẵn (ô tô, hoá đơn bệnh viện/công ty FB·BH, lần trả check sau của đơn đã tính) — vẫn tick được nếu chị thấy đúng. <b>Không gặp</b> = trả check không thành công, không tick được (Khách không nhận vẫn tính như T11). Mỗi đơn chỉ thưởng 1 lần; cùng người, cùng ngày, cùng khách cũng chỉ tính 1 lần.</p>
+            <p class="note" style="margin-top:4px"><b>Ghi chú</b> gắn theo khách hàng: gõ một lần (Enter hoặc bấm ra ngoài là lưu), sau này khách đó xuất hiện ở ngày/tháng nào cũng tự hiện lại. Xoá trắng ô = bỏ ghi chú của khách đó.</p>
           </div>
 
           <div class="card">
@@ -450,7 +466,7 @@ button.ng-tag:hover { filter: brightness(.95); text-decoration: underline; }
 <script src="../assets/flows.js?v=20261209a"></script>
 <script src="../assets/layout.js?v=20261205a"></script>
 <script src="app.js?v=20261209a"></script>
-<script src="ngoai-gio.js?v=20261209e"></script>
+<script src="ngoai-gio.js?v=20261209f"></script>
 <script>
 // Moi dau muc la 1 man hinh rieng, chon qua menu trai (#hash).
 (function () {

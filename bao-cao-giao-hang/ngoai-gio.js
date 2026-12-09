@@ -7,12 +7,17 @@
 //  - Mức hỗ trợ theo Quãng đường: ≤ 2 km 20.000đ, ≤ 5 km 30.000đ, còn lại 50.000đ
 //  - Cùng người + cùng ngày trả check + cùng người nhận hàng → chỉ tính 1 lần
 //  - Không tick sẵn: không phải xe máy, "Không gặp", đơn FB/BH/PD (bệnh viện/công ty)
+// Ghi chú gắn theo KHÁCH HÀNG (ngoai-gio/ghi-chu-khach.json, khoá = tên người nhận hàng bỏ dấu):
+// gõ một lần, khách đó xuất hiện ở ngày/tháng nào cũng tự hiện lại.
+// Bấm "Đã duyệt" = chụp lại số liệu của ngày (store.chot); lần nạp file sau mà lệch (mất dòng, dòng mới,
+// đổi người giao / khách / mã đơn / mức km / Không gặp) thì ghi vào store.canhBao và hiện cảnh báo.
 (function () {
   'use strict';
   const $ = id => document.getElementById(id);
   if (!$('ngCard')) return;
   const B = () => window.KVH_BCGH;
   const CFG_PATH = 'ngoai-gio/cau-hinh.json';
+  const GC_PATH = 'ngoai-gio/ghi-chu-khach.json';
   const DEF_CFG = {
     nhanVien: [], mocThuong: '17:16:00', mocThu7: '12:00:00',
     mucHoTro: [{ denKm: 2, tien: 20000 }, { denKm: 5, tien: 30000 }, { denKm: null, tien: 50000 }],
@@ -166,9 +171,14 @@
   // ------------------------------------------------------------ trạng thái
   let cfg = Object.assign({}, DEF_CFG), cfgSha = null;
   let raw = null, ky = null, rows = [], loadedFor = null, fileName = null, loading = false;
-  let store = { chon: {}, tinhCho: {}, duyet: {}, ghiChu: {} }, storeSha = null, storePath = null, changes = [];
+  let store = { chon: {}, tinhCho: {}, duyet: {}, ghiChu: {}, chot: {}, canhBao: {} }, storeSha = null, storePath = null, changes = [];
   let curDay = null, tien = new Map(), daThuong = new Map();
-  const norm = d => ({ chon: {}, tinhCho: {}, duyet: {}, ghiChu: {}, ...(d || {}) });
+  const norm = d => ({ chon: {}, tinhCho: {}, duyet: {}, ghiChu: {}, chot: {}, canhBao: {}, ...(d || {}) });
+  // ghi chú theo khách: { <tên khách bỏ dấu>: { khach, ghiChu, luc } } — dùng chung mọi tháng
+  let gcKhach = {}, gcSha = null, gcTimer = null, gcSaving = false;
+  const gcDoi = new Map();   // khoá khách -> giá trị mới (null = xoá) chưa lưu
+  const khachKey = r => fold(r.khach);
+  const ghiChuOf = r => store.ghiChu[r.key] || (gcKhach[khachKey(r)] || {}).ghiChu || '';
   const daChon = r => !r.khongTinh && (store.chon[r.key] !== undefined ? store.chon[r.key] === 1 : r.goiY);
   const tinhCho = r => (store.tinhCho[r.key] !== undefined ? store.tinhCho[r.key] : (r.nv ? r.nv.ma : ''));
   const isMoi = r => !!store.duyet[r.day] && store.chon[r.key] === undefined;
@@ -202,6 +212,142 @@
     if (val === undefined) delete store[kind][key]; else store[kind][key] = val;
     changes.push([kind, key, val]);
   }
+  function henLuuGc() { clearTimeout(gcTimer); saveMsg('Chưa lưu…'); gcTimer = setTimeout(luuGc, 700); }
+  async function luuGc(tries = 0) {
+    clearTimeout(gcTimer); gcTimer = null;
+    if (gcSaving) { henLuuGc(); return; }
+    if (!gcDoi.size) return;
+    gcSaving = true;
+    const doi = new Map(gcDoi);
+    saveMsg('⏳ Đang lưu…');
+    try {
+      gcSha = await putJson(GC_PATH, gcKhach, gcSha, 'Ngoai gio: ghi chu theo khach hang (tu web)');
+      doi.forEach((v, k) => { if (gcDoi.get(k) === v) gcDoi.delete(k); });
+      saveMsg('✓ Đã lưu lúc ' + nowText().slice(11));
+    } catch (e) {
+      if ((e.status === 409 || e.status === 422) && tries < 3) {
+        try {   // máy khác vừa lưu: lấy bản mới, ghi đè đúng các khách mình vừa sửa
+          const f = await getJson(GC_PATH);
+          const base = f.data || {};
+          gcDoi.forEach((v, k) => { if (v === null) delete base[k]; else base[k] = v; });
+          gcKhach = base; gcSha = f.sha; gcSaving = false;
+          return luuGc(tries + 1);
+        } catch (e2) { saveMsg('❌ Chưa lưu được ghi chú: ' + e2.message, true); }
+      } else saveMsg('❌ Chưa lưu được ghi chú: ' + e.message, true);
+    }
+    gcSaving = false;
+  }
+  function datGhiChuKhach(r, v) {
+    const k = khachKey(r);
+    if (!k) return false;
+    const val = v ? { khach: r.khach, ghiChu: v, luc: nowText() } : null;
+    if (val) gcKhach[k] = val; else delete gcKhach[k];
+    gcDoi.set(k, val);
+    henLuuGc();
+    return true;
+  }
+  // ghi chú gõ theo dòng ở bản đầu -> chuyển sang theo khách để tháng sau tự hiện
+  function chuyenGhiChuCu() {
+    let n = 0;
+    rows.forEach(r => {
+      const v = store.ghiChu[r.key];
+      if (!v) return;
+      if (!gcKhach[khachKey(r)] && datGhiChuKhach(r, v)) { set('ghiChu', r.key, undefined); n++; }
+    });
+    if (n) scheduleSave();
+  }
+
+  // ------------------------------------------------------------ so với lúc duyệt
+  const dayOfKey = k => (String(k).split('|')[1] || '').slice(0, 10);
+  const nhomTT = tt => {
+    const f = fold(tt);
+    if ((cfg.boTrangThai || []).map(fold).includes(f)) return 'kg';
+    return f === 'khach khong nhan' ? 'kkn' : 'ok';   // Đã báo cáo / Hoàn thành / ... coi như nhau
+  };
+  const snap = r => [r.giao, r.maDon, r.khach, Math.round(r.km * 100) / 100, r.tt];
+  function chupNgay(d) {
+    const co = new Set();
+    rows.filter(r => r.day === d).forEach(r => { set('chot', r.key, snap(r)); co.add(r.key); });
+    Object.keys(store.chot).forEach(k => { if (dayOfKey(k) === d && !co.has(k)) set('chot', k, undefined); });
+  }
+  function soVoiLucDuyet() {
+    const byKey = new Map(rows.map(r => [r.key, r]));
+    // ngày duyệt trước khi có chức năng này: lấy file hiện tại làm mốc so sánh
+    const coChot = new Set(Object.keys(store.chot).map(dayOfKey));
+    let doiStore = false;
+    Object.keys(store.duyet).forEach(d => { if (!coChot.has(d)) { chupNgay(d); doiStore = true; } });
+    const found = [];
+    Object.entries(store.chot).forEach(([k, s]) => {
+      const d = dayOfKey(k);
+      if (!store.duyet[d]) return;
+      const r = byKey.get(k);
+      if (!r) {
+        found.push({ loai: 'mat', key: k, day: d, giao: s[0], maDon: s[1], tra: String(k).split('|')[1].slice(11, 16),
+          noiDung: 'Dòng không còn trong file mới' + (store.chon[k] === 1 ? ' (lúc duyệt đang được tính)' : '') });
+        return;
+      }
+      const doi = [];
+      if (fold(s[0]) !== fold(r.giao)) doi.push(`Người giao: ${s[0]} → ${r.giao}`);
+      if (donKeyOf(s[1]) !== r.donKey) doi.push(`Mã đơn: ${s[1]} → ${r.maDon}`);
+      if (fold(s[2]) !== fold(r.khach)) doi.push(`Khách: ${s[2]} → ${r.khach}`);
+      if (mucTien(s[3]) !== mucTien(r.km)) doi.push(`Km: ${km1(s[3])} → ${km1(r.km)} (${money(mucTien(s[3]))} → ${money(mucTien(r.km))}đ)`);
+      if (nhomTT(s[4]) !== nhomTT(r.tt)) doi.push(`Trạng thái: ${s[4] || '—'} → ${r.tt || '—'}`);
+      if (doi.length) found.push({ loai: 'doi', key: k, day: d, giao: r.giao, maDon: r.maDon, tra: hm(r.tra), noiDung: doi.join('; ') });
+    });
+    rows.filter(r => isMoi(r) && (r.nv || daChon(r))).forEach(r => found.push({ loai: 'moi', key: r.key, day: r.day, giao: r.giao,
+      maDon: r.maDon, tra: hm(r.tra), noiDung: 'Dòng mới có sau khi duyệt' + (daChon(r) ? ' — đang tick sẵn' : ' — chưa tick') }));
+    const luc = nowText();
+    found.forEach(f => {
+      const id = `${f.loai}|${f.key}|${f.noiDung}`;
+      if (store.canhBao[id]) return;
+      set('canhBao', id, { id, luc, file: fileName, ...f, xem: '' });
+      doiStore = true;
+    });
+    if (doiStore) scheduleSave();
+  }
+  function chapNhanCanhBao() {
+    const byKey = new Map(rows.map(r => [r.key, r]));
+    const luc = nowText();
+    Object.values(store.canhBao).filter(c => !c.xem).forEach(c => {
+      const r = byKey.get(c.key);
+      if (c.loai === 'mat') set('chot', c.key, undefined);
+      else if (r) { set('chot', c.key, snap(r)); if (c.loai === 'moi') set('chon', c.key, daChon(r) ? 1 : 0); }
+      set('canhBao', c.id, { ...c, xem: luc });
+    });
+    scheduleSave(); render();
+  }
+  const canhChuaXem = () => Object.values(store.canhBao || {}).filter(c => !c.xem);
+  function renderCanh() {
+    const box = $('ngCanh'), all = Object.values(store.canhBao || {});
+    if (!all.length) { box.hidden = true; box.innerHTML = ''; return; }
+    box.hidden = false;
+    const ten = { doi: 'Đổi', mat: 'Mất dòng', moi: 'Dòng mới' };
+    const dong = c => `<tr><td>${vnDM(c.day)}</td><td>${esc(c.tra)}</td><td>${esc(c.giao)}</td><td>${String(c.maDon || '').split(/\s*,\s*/).map(esc).join('<br>')}</td>
+      <td><span class="ng-tag ${c.loai === 'moi' ? 'moi' : 'warn'}">${ten[c.loai]}</span> ${esc(c.noiDung)}</td>
+      <td class="note">${esc(c.luc)}${c.xem ? '<br>đã xem ' + esc(c.xem) : ''}</td>
+      <td>${c.loai !== 'mat' ? `<button type="button" class="ng-bo ng-xem" data-xemngay="${esc(c.day)}" data-xemkey="${esc(c.key)}">Xem</button>` : ''}</td></tr>`;
+    const bang = list => `<div class="table-wrap"><table class="ledger ng-canh-t"><thead><tr><th>Ngày</th><th>Giờ trả</th><th>Người giao</th><th>Mã đơn</th><th>Khác so với lúc duyệt</th><th>Phát hiện lúc</th><th></th></tr></thead><tbody>${list.map(dong).join('')}</tbody></table></div>`;
+    const chua = all.filter(c => !c.xem).sort((a, b) => (a.day + a.tra).localeCompare(b.day + b.tra));
+    const cu = all.filter(c => c.xem).sort((a, b) => b.xem.localeCompare(a.xem) || (a.day + a.tra).localeCompare(b.day + b.tra));
+    box.classList.toggle('on', !!chua.length);
+    box.innerHTML = (chua.length
+      ? `<div class="ng-canh-head"><b>⚠ File mới khác so với lúc chị duyệt: ${chua.length} dòng</b>
+          <button type="button" class="primary" id="ngCanhXem">Đã xem — chấp nhận số liệu mới</button></div>
+         <p class="note" style="margin:4px 0 8px">Tick của chị giữ nguyên. Kiểm tra từng dòng (bấm Xem để mở đúng ngày), sửa tick nếu cần, rồi bấm "Đã xem". Cảnh báo được lưu lại trong lịch sử.</p>${bang(chua)}`
+      : '<b>✓ Không có thay đổi mới so với lúc duyệt.</b>')
+      + (cu.length ? `<details class="ng-canh-cu"><summary>Lịch sử cảnh báo đã xem (${cu.length})</summary>${bang(cu)}</details>` : '');
+  }
+  $('ngCanh').addEventListener('click', e => {
+    if (e.target.id === 'ngCanhXem') { chapNhanCanhBao(); return; }
+    const b = e.target.closest('[data-xemngay]');
+    if (!b) return;
+    curDay = b.dataset.xemngay;
+    const r = rows.find(x => x.key === b.dataset.xemkey);
+    if (r && !visible(r)) $('ngNgoaiDS').checked = true;
+    render();
+    const tr = $('ngBody').querySelector(`tr[data-key="${CSS.escape(b.dataset.xemkey)}"]`);
+    if (tr) { tr.scrollIntoView({ behavior: 'smooth', block: 'center' }); tr.classList.add('ng-flash'); setTimeout(() => tr.classList.remove('ng-flash'), 2500); }
+  });
   function scheduleSave() { clearTimeout(saveTimer); saveMsg('Chưa lưu…'); saveTimer = setTimeout(save, 700); }
   async function save(tries = 0) {
     clearTimeout(saveTimer); saveTimer = null;
@@ -247,7 +393,8 @@
     }
   }
   window.addEventListener('beforeunload', e => {
-    if (changes.length || trigTimer) { save().then(() => trigTimer && tinhLaiBaoCao()); e.preventDefault(); e.returnValue = ''; }
+    if (gcDoi.size) luuGc();
+    if (changes.length || trigTimer || gcDoi.size) { save().then(() => trigTimer && tinhLaiBaoCao()); e.preventDefault(); e.returnValue = ''; }
   });
 
   // ------------------------------------------------------------ nạp
@@ -262,12 +409,14 @@
     if (!name) { $('ngInfo').textContent = 'Chưa có file nào trên hệ thống.'; return; }
     if (!force && loadedFor === name) return;
     if (changes.length) await save();
+    if (gcDoi.size) await luuGc();
     loading = true;
     $('ngInfo').textContent = 'Đang đọc file…';
     $('ngDayCard').hidden = true;
     try {
-      const [wbr, c] = await Promise.all([readWorkbook(name), getJson(CFG_PATH)]);
+      const [wbr, c, g] = await Promise.all([readWorkbook(name), getJson(CFG_PATH), getJson(GC_PATH)]);
       cfg = Object.assign({}, DEF_CFG, c.data || {}); cfgSha = c.sha;
+      gcKhach = g.data || {}; gcSha = g.sha;
       raw = wbr.rows;
       ky = wbr.ky || guessKy(raw, colsOf(raw[0]));
       if (!ky) throw new Error('không xác định được tháng của file');
@@ -276,6 +425,8 @@
       store = norm(s.data); storeSha = s.sha; changes = [];
       rows = buildRows(raw, ky, cfg);
       loadedFor = name; fileName = name;
+      chuyenGhiChuCu();
+      soVoiLucDuyet();
       if (!curDay || curDay.slice(0, 7) !== ky) curDay = null;
       fillCfg();
       render();
@@ -302,9 +453,12 @@
     const nDuyet = days.filter(d => store.duyet[d]).length;
     $('ngTiles').innerHTML = [['Ngày đã duyệt', `${nDuyet}/${days.length}`], ['Lần trả check ngoài giờ', inDS.length], ['Đang tính', on.length], ['Tổng hỗ trợ tháng', money(sum) + 'đ']]
       .map(([a, b]) => `<div class="tile"><div class="tile-label">${a}</div><div class="tile-value">${b}</div></div>`).join('');
+    renderCanh();
+    const canhNgay = new Set(canhChuaXem().map(c => c.day));
     $('ngDays').innerHTML = days.map(d => {
       const list = inDS.filter(r => r.day === d), chon = list.filter(daChon).length, moi = list.some(isMoi);
-      return `<button type="button" class="ng-day${store.duyet[d] ? ' done' : ''}${moi ? ' moi' : ''}${d === curDay ? ' cur' : ''}" data-day="${d}" title="${store.duyet[d] ? 'Đã duyệt ' + esc(store.duyet[d]) : 'Chưa duyệt'}${moi ? ' · có dòng mới sau khi duyệt' : ''}">${store.duyet[d] ? '✓ ' : ''}${vnDM(d)}<small>${thuOf(d)} · ${chon}/${list.length}</small></button>`;
+      const canh = canhNgay.has(d);
+      return `<button type="button" class="ng-day${store.duyet[d] ? ' done' : ''}${moi ? ' moi' : ''}${canh ? ' canh' : ''}${d === curDay ? ' cur' : ''}" data-day="${d}" title="${store.duyet[d] ? 'Đã duyệt ' + esc(store.duyet[d]) : 'Chưa duyệt'}${moi ? ' · có dòng mới sau khi duyệt' : ''}">${store.duyet[d] ? '✓ ' : ''}${vnDM(d)}<small>${thuOf(d)} · ${chon}/${list.length}</small></button>`;
     }).join('') || '<span class="note">Chưa có lần trả check ngoài giờ nào trong tháng.</span>';
     renderDay();
     renderSum();
@@ -329,6 +483,7 @@
       if (!r.nv) tags.push(`<button type="button" class="ng-tag bad" data-them="${esc(r.giao)}" title="Thêm người này vào danh sách được tính">Ngoài danh sách · + Thêm</button>`);
       r.lyDo.forEach(l => tags.push(`<span class="ng-tag bad">${esc(l)}</span>`));
       if (isMoi(r)) tags.push('<span class="ng-tag moi">Mới — có sau khi duyệt</span>');
+      canhChuaXem().filter(c => c.key === r.key && c.loai === 'doi').forEach(c => tags.push(`<span class="ng-tag warn">⚠ Khác lúc duyệt: ${esc(c.noiDung)}</span>`));
       if (on && t && t.trung) tags.push('<span class="ng-tag warn">Trùng khách trong ngày — 0đ</span>');
       if (on && t && t.trungDon) tags.push(`<span class="ng-tag warn">Đơn đã thưởng lúc ${vnDM(t.trungDon.day)} ${hm(t.trungDon.tra)} — 0đ</span>`);
       else if (!on && daThuong.has(r.donKey) && daThuong.get(r.donKey) !== r) { const p = daThuong.get(r.donKey); tags.push(`<span class="ng-tag">Đơn đã tính ở lần ${vnDM(p.day)} ${hm(p.tra)}</span>`); }
@@ -342,7 +497,7 @@
         <td>${r.maDon.split(/\s*,\s*/).map(esc).join('<br>')}</td><td>${esc(r.khach)}</td><td>${esc(r.diaChi)}</td>
         <td>${km1(r.km)}</td><td>${esc(r.xe)}</td><td>${esc(r.tt)}</td>
         <td>${on && t ? money(t.tien) : ''}</td><td>${tags.join(' ')}</td>
-        <td><input type="text" class="ng-gc" data-gc value="${esc(store.ghiChu[r.key] || '')}" title="${esc(store.ghiChu[r.key] || '')}" placeholder="Ghi chú…" maxlength="300" aria-label="Ghi chú"></td></tr>`;
+        <td><input type="text" class="ng-gc" data-gc value="${esc(ghiChuOf(r))}" title="${esc(ghiChuOf(r))}" placeholder="Ghi chú…" maxlength="300" aria-label="Ghi chú"></td></tr>`;
     }).join('') || '<tr><td colspan="13" class="note" style="text-align:center;padding:18px">Không có dòng nào</td></tr>';
     $('ngFoot').innerHTML = `<td colspan="10" style="text-align:left">Ngày ${vnDM(curDay)}: tính ${nOn}/${list.length} lần</td><td>${money(sOn)}</td><td></td><td></td>`;
   }
@@ -386,8 +541,16 @@
     if (!r) return;
     if (e.target.hasAttribute('data-gc')) {   // ghi chú: chỉ lưu, không vẽ lại (để con trỏ không nhảy)
       const v = e.target.value.trim().replace(/\s+/g, ' ');
-      set('ghiChu', r.key, v || undefined);
-      scheduleSave();
+      if (store.ghiChu[r.key] !== undefined) { set('ghiChu', r.key, undefined); scheduleSave(); }
+      if (!datGhiChuKhach(r, v) && v) { set('ghiChu', r.key, v); scheduleSave(); }   // dòng không có tên khách
+      e.target.value = v; e.target.title = v;
+      // các dòng khác của cùng khách đang hiện: cập nhật luôn
+      const k = khachKey(r);
+      if (k) $('ngBody').querySelectorAll('tr[data-key]').forEach(t2 => {
+        if (t2 === tr) return;
+        const r2 = rows.find(x => x.key === t2.dataset.key);
+        if (r2 && khachKey(r2) === k) { const i = t2.querySelector('[data-gc]'); i.value = ghiChuOf(r2); i.title = i.value; }
+      });
       return;
     }
     if (e.target.hasAttribute('data-tick')) {
@@ -426,6 +589,7 @@
     } else {
       // chốt tick của cả ngày: dòng mới xuất hiện sau này sẽ được đánh dấu "Mới"
       rows.filter(r => r.day === curDay).forEach(r => set('chon', r.key, daChon(r) ? 1 : 0));
+      chupNgay(curDay);   // mốc để so khi nạp file sau
       set('duyet', curDay, nowText());
       const days = [...new Set(rows.filter(r => r.nv).map(r => r.day))].sort();
       const next = days.find(d => d > curDay && !store.duyet[d]) || days.find(d => !store.duyet[d]);
@@ -613,7 +777,7 @@
       put(r, 13, x.diaChi); put(r, 14, x.km, null, '0.00'); put(r, 15, t.tien, null, '#,##0');
       if (x.nhan !== null && x.nhan !== undefined) put(r, 16, Math.max(0, Math.floor((x.tra - x.nhan) / 86400)));
       put(r, 17, x.xe); put(r, 18, x.giao);
-      put(r, 19, [store.ghiChu[x.key] || '', t.trung ? 'Trùng khách trong ngày' : '', t.trungDon ? `Đơn đã thưởng lúc ${vnDM(t.trungDon.day)} ${hm(t.trungDon.tra)}` : '', ma && x.nv && ma !== x.nv.ma ? 'Đổi người tính' : ''].filter(Boolean).join('; '));
+      put(r, 19, [ghiChuOf(x), t.trung ? 'Trùng khách trong ngày' : '', t.trungDon ? `Đơn đã thưởng lúc ${vnDM(t.trungDon.day)} ${hm(t.trungDon.tra)}` : '', ma && x.nv && ma !== x.nv.ma ? 'Đổi người tính' : ''].filter(Boolean).join('; '));
     });
     r++;
     put(r, 0, 'TỔNG CỘNG', T); for (let c = 1; c < 15; c++) put(r, c, '', T);
