@@ -23,21 +23,23 @@
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   const msg = (el, html, kind) => { el.innerHTML = html ? `<div class="${kind === 'ok' ? 'tk-okmsg' : kind === 'info' ? 'tk-info' : 'tk-err'}">${html}</div>` : ''; };
 
-  const LOAI_MD = ['Tổng hợp KPIs', 'Ngoài giờ', 'Thưởng bốc hàng', 'Thưởng kho', 'Thưởng sàn', 'Thưởng giao hàng', 'Thưởng khác', 'Chấm công', 'Bếp ăn', 'Bảng lương', 'Khác'];
+  const LOAI_MD = ['Tổng hợp KPIs', 'Phụ Cấp Bốc Hàng', 'Phụ Cấp CT&GH', 'Phụ Cấp GH Ngoài giờ', 'Thưởng kho', 'Thưởng sàn', 'Thưởng giao hàng', 'Thưởng khác', 'Chấm công', 'Bếp ăn', 'Bảng lương', 'Khác'];
   const CD_MD = {
     to: [], cc: [], replyTo: [],
     tenNguoiGui: 'Phạm Thị Nhung – Kho vận CN.HCM',
     chuKy: 'Trân trọng,\nPhạm Thị Nhung\nKho vận CN.HCM',
     mauTieuDe: 'Hồ sơ lương thưởng tháng {thang} – Kho vận CN.HCM',
     mauNoiDung: 'Kính gửi Anh/Chị,\n\nEm gửi hồ sơ lương thưởng tháng {thang} của Kho vận CN.HCM, gồm các file đính kèm như bảng dưới đây.\nAnh/Chị xem giúp em, có điều chỉnh gì em sẽ cập nhật và gửi lại ạ.',
-    loai: LOAI_MD.slice(), canCo: ['Tổng hợp KPIs', 'Ngoài giờ'], daDung: [],
+    loai: LOAI_MD.slice(), canCo: ['Tổng hợp KPIs', 'Phụ Cấp GH Ngoài giờ'], daDung: [], loaiV: 2,
   };
-  // Đoán loại hồ sơ theo tên file (không dấu, chữ thường). Thứ tự quan trọng: "BẢNG CHẤM GIAO HÀNG NGOÀI GIỜ" là Ngoài giờ.
+  // Đoán loại hồ sơ theo tên file (không dấu, chữ thường). Thứ tự quan trọng: "BẢNG CHẤM GIAO HÀNG NGOÀI GIỜ" và
+  // file tháng "GIAO HÀNG THÁNG mm.yyyy" (có sheet Ngoài giờ) là PC GH Ngoài giờ; "…CÔNG TÁC_GIAO HÀNG…" là PC CT&GH.
   function doanLoai(ten) {
     const s = ' ' + fold(ten).replace(/[_\-.()[\]]+/g, ' ') + ' ';
     const co = l => (cd.loai || []).includes(l) ? l : null;
-    if (/ngoai gio|tang ca| ot /.test(s)) return co('Ngoài giờ') || 'Khác';
-    if (/boc hang| boc |nhap hang/.test(s)) return co('Thưởng bốc hàng') || 'Khác';
+    if (/ngoai gio|tang ca| ot |giao hang thang/.test(s)) return co('Phụ Cấp GH Ngoài giờ') || 'Khác';
+    if (/boc hang| boc |nhap hang/.test(s)) return co('Phụ Cấp Bốc Hàng') || 'Khác';
+    if (/cong tac/.test(s)) return co('Phụ Cấp CT&GH') || 'Khác';
     if (/kpi/.test(s)) return co('Tổng hợp KPIs') || 'Khác';
     if (/cham an|an trua|bep an|suat an/.test(s)) return co('Bếp ăn') || 'Khác';
     if (/cham cong| bcc /.test(s)) return co('Chấm công') || 'Khác';
@@ -54,7 +56,7 @@
   // ------------------------------------------------------------ trạng thái (bộ nhớ đệm trên máy)
   let token = ''; try { token = localStorage.getItem(TOKEN_KEY) || ''; } catch (e) {}
   let luu = {}; try { luu = JSON.parse(localStorage.getItem(LS) || '{}'); } catch (e) {}
-  let cd = Object.assign({}, CD_MD, luu.cd || {});
+  let cd = Object.assign({}, CD_MD, luu.cd ? { loaiV: 1 } : {}, luu.cd || {});
   const meta = luu.meta || {};        // ky -> {savedAt, files:{ten:{loai,ghiChu,kem,luc,size}}, tieuDe?, noiDung?}
   const ds = luu.ds || {};            // ky -> [{name, sha, size}] (danh sách file trong kho)
   const lichSu = luu.lichSu || {};    // id -> kết quả gửi (da-gui/<id>.json)
@@ -130,7 +132,7 @@
 
   // ------------------------------------------------------------ dữ liệu tháng
   function metaOf(ky) {
-    const m = meta[ky] || (meta[ky] = { savedAt: '', files: {} });
+    const m = meta[ky] || (meta[ky] = { savedAt: '', files: {}, loaiV: 2 });
     m.files = m.files || {};
     (ds[ky] || []).forEach(f => { if (!m.files[f.name]) m.files[f.name] = { loai: doanLoai(f.name), ghiChu: '', kem: true, luc: '', size: f.size }; });
     return m;
@@ -309,17 +311,46 @@
       ds[ky] = list.filter(i => i.type === 'file').map(i => ({ name: i.name, sha: i.sha, size: i.size }));
       if (m && (!meta[ky] || (m.savedAt || '') >= (meta[ky].savedAt || ''))) meta[ky] = m;
       else if (meta[ky] && meta[ky].savedAt) henLuu(`ky/${ky}.json`, () => meta[ky], 0); // bản trên máy mới hơn -> đẩy lên
+      if (chuanHoaMeta(ky)) luuMeta(ky);
       if (ds[ky].length && !kys.includes(ky)) kys.push(ky);
     } catch (e) { setSync('Không tải được hồ sơ tháng ' + kyTen(ky) + ': ' + e.message); }
     dangTai[ky] = false; persist(); render();
+  }
+  // 09/12/2026: đổi tên loại hồ sơ theo mail gửi HCNS (Thưởng bốc hàng -> Phụ Cấp Bốc Hàng, Ngoài giờ ->
+  // Phụ Cấp GH Ngoài giờ, thêm Phụ Cấp CT&GH; thứ tự KPIs, Bốc hàng, CT&GH, GH Ngoài giờ). Trang tự đổi một lần
+  // (cd.loaiV / meta.loaiV = 2) rồi tự lưu, nên không bị máy đang mở ghi đè.
+  const DOI_TEN = { 'Thưởng bốc hàng': 'Phụ Cấp Bốc Hàng', 'Ngoài giờ': 'Phụ Cấp GH Ngoài giờ' };
+  const DAU = ['Tổng hợp KPIs', 'Phụ Cấp Bốc Hàng', 'Phụ Cấp CT&GH', 'Phụ Cấp GH Ngoài giờ'];
+  function chuanHoaCd() {
+    if ((cd.loaiV || 1) >= 2) return false;
+    const ren = a => [...new Set((a || []).map(l => DOI_TEN[l] || l))];
+    const l = ren(cd.loai);
+    cd.loai = DAU.concat(l.filter(x => !DAU.includes(x)));
+    cd.canCo = ren(cd.canCo); cd.daDung = ren(cd.daDung);
+    cd.loaiV = 2;
+    return true;
+  }
+  function chuanHoaMeta(ky) {
+    const m = meta[ky];
+    if (!m || !m.files || (m.loaiV || 1) >= 2) return false;
+    Object.entries(m.files).forEach(([ten, f]) => {
+      if (DOI_TEN[f.loai]) f.loai = DOI_TEN[f.loai];
+      if (f.loai === 'Thưởng giao hàng' || f.loai === 'Khác' || f.loai === 'Phụ Cấp GH Ngoài giờ') {
+        const g = doanLoai(ten);
+        if (DAU.includes(g) || g === 'Bếp ăn') f.loai = g;
+      }
+    });
+    m.loaiV = 2;
+    return true;
   }
   async function pull() {
     if (!token) return;
     setSync('Đang đồng bộ với hệ thống…');
     try {
       const [rc, dirs, metas] = await Promise.all([docJson('cai-dat.json'), lietKe('file'), lietKe('ky')]);
-      if (rc && (rc.savedAt || '') >= (cd.savedAt || '')) cd = Object.assign({}, CD_MD, rc);
+      if (rc && (rc.savedAt || '') >= (cd.savedAt || '')) cd = Object.assign({}, CD_MD, { loaiV: 1 }, rc);
       else if (cd.savedAt) henLuu('cai-dat.json', () => cd, 0);
+      if (chuanHoaCd()) luuCd();
       kys = [...new Set(dirs.filter(d => d.type === 'dir' && /^\d{4}-\d{2}$/.test(d.name)).map(d => d.name)
         .concat(metas.filter(f => /^\d{4}-\d{2}\.json$/.test(f.name)).map(f => f.name.slice(0, 7))))];
       setSync('Đã đồng bộ với hệ thống — mở trên máy khác cũng thấy.');
