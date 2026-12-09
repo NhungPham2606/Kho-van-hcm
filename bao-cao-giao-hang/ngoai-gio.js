@@ -66,6 +66,9 @@
     return res.content.sha;
   }
 
+  // khoá đơn: các mã trong "Mã các đơn hàng", bỏ khoảng trắng, sắp xếp — cùng khoá = cùng đơn
+  const donKeyOf = s => String(s || '').split(',').map(x => x.trim().toUpperCase()).filter(Boolean).sort().join(',');
+
   // ------------------------------------------------------------ đọc file tháng
   async function readWorkbook(name) {
     const buf = await (await B().getRaw(B().pathOf(name))).arrayBuffer();
@@ -129,16 +132,24 @@
       if (n > 1) key += '#' + n;
       const lyDo = [];
       if (cf.chiXeMay && fold(xe) !== 'xe may') lyDo.push(xe || 'Không ghi phương tiện');
-      if (boTT.has(fold(tt))) lyDo.push(tt);
+      const khongTinh = boTT.has(fold(tt));   // trả check không thành công (Không gặp): không bao giờ tính
+      if (khongTinh) lyDo.push(`${tt} — không tính`);
       const pre = (cf.boMaDon || []).find(p => p && maDon.toUpperCase().startsWith(p.toUpperCase()));
       if (pre) lyDo.push(`Đơn ${pre} (bệnh viện/công ty)`);
       out.push({
-        key, tra, nhan: toSec(r[c.nhan]), day, moc, maDon, giao, nv, xe, tt, lyDo,
+        key, tra, nhan: toSec(r[c.nhan]), day, moc, maDon, giao, nv, xe, tt, lyDo, khongTinh, donKey: donKeyOf(maDon),
         khach: cell(r, c.nhanHang) || cell(r, c.kh), diaChi: cell(r, c.diaChi),
         km: Number(r[c.km]) || 0, goiY: !!nv && !lyDo.length,
       });
     }
     out.sort((a, b) => a.tra - b.tra);
+    // Mỗi đơn chỉ thưởng 1 lần: chỉ tick sẵn lần trả check THÀNH CÔNG đầu tiên của đơn;
+    // các lần sau không tick sẵn (script báo cáo làm y hệt — ngoai_gio_da_tick).
+    const daGoiY = new Map();
+    out.forEach(x => {
+      if (!x.goiY) return;
+      if (daGoiY.has(x.donKey)) x.goiY = false; else daGoiY.set(x.donKey, x);
+    });
     // trả check dồn: cùng người giao, ≥ 3 khách khác nhau trong ±3 phút
     const byGiao = new Map();
     out.forEach(x => { const k = fold(x.giao); if (!byGiao.has(k)) byGiao.set(k, []); byGiao.get(k).push(x); });
@@ -156,9 +167,9 @@
   let cfg = Object.assign({}, DEF_CFG), cfgSha = null;
   let raw = null, ky = null, rows = [], loadedFor = null, fileName = null, loading = false;
   let store = { chon: {}, tinhCho: {}, duyet: {} }, storeSha = null, storePath = null, changes = [];
-  let curDay = null, tien = new Map();
+  let curDay = null, tien = new Map(), daThuong = new Map();
   const norm = d => ({ chon: {}, tinhCho: {}, duyet: {}, ...(d || {}) });
-  const daChon = r => (store.chon[r.key] !== undefined ? store.chon[r.key] === 1 : r.goiY);
+  const daChon = r => !r.khongTinh && (store.chon[r.key] !== undefined ? store.chon[r.key] === 1 : r.goiY);
   const tinhCho = r => (store.tinhCho[r.key] !== undefined ? store.tinhCho[r.key] : (r.nv ? r.nv.ma : ''));
   const isMoi = r => !!store.duyet[r.day] && store.chon[r.key] === undefined;
   const tenOf = ma => (cfg.nhanVien.find(n => n.ma === ma) || {}).ten || '';
@@ -169,10 +180,14 @@
   }
   function tinhTien() {
     tien = new Map();
+    // theo thứ tự thời gian (rows đã sắp): đơn đã thưởng rồi -> 0đ; cùng người + ngày + khách -> 0đ
     const on = rows.filter(daChon).map(r => ({ r, ma: tinhCho(r) || 'ngoai:' + fold(r.giao) }));
-    on.sort((a, b) => a.ma.localeCompare(b.ma) || a.r.tra - b.r.tra);
     const seen = new Set();
+    daThuong = new Map();   // khoá đơn -> lần đầu tiên được tick (đơn chỉ thưởng 1 lần)
     for (const x of on) {
+      const truoc = daThuong.get(x.r.donKey);
+      if (truoc) { tien.set(x.r.key, { tien: 0, trungDon: truoc }); continue; }
+      daThuong.set(x.r.donKey, x.r);
       const k = `${x.ma}|${x.r.day}|${fold(x.r.khach)}`;
       if (seen.has(k)) { tien.set(x.r.key, { tien: 0, trung: true }); continue; }
       seen.add(k);
@@ -315,11 +330,13 @@
       r.lyDo.forEach(l => tags.push(`<span class="ng-tag bad">${esc(l)}</span>`));
       if (isMoi(r)) tags.push('<span class="ng-tag moi">Mới — có sau khi duyệt</span>');
       if (on && t && t.trung) tags.push('<span class="ng-tag warn">Trùng khách trong ngày — 0đ</span>');
+      if (on && t && t.trungDon) tags.push(`<span class="ng-tag warn">Đơn đã thưởng lúc ${vnDM(t.trungDon.day)} ${hm(t.trungDon.tra)} — 0đ</span>`);
+      else if (!on && daThuong.has(r.donKey) && daThuong.get(r.donKey) !== r) { const p = daThuong.get(r.donKey); tags.push(`<span class="ng-tag">Đơn đã tính ở lần ${vnDM(p.day)} ${hm(p.tra)}</span>`); }
       if (r.don3) tags.push(`<span class="ng-tag warn">Trả check dồn ${r.don3} khách / 3 phút</span>`);
       if (r.lanDon > 1) tags.push(`<span class="ng-tag">Mã đơn có ${r.lanDon} lần trả check</span>`);
       if (r.nhan !== null && r.nhan !== undefined && dayOf(r.nhan) !== r.day) tags.push(`<span class="ng-tag">Nhận check ${vnDM(dayOf(r.nhan))}</span>`);
       return `<tr class="${on ? 'ng-on' : (r.goiY ? '' : 'ng-off')}" data-key="${esc(r.key)}">
-        <td><input type="checkbox" data-tick${on ? ' checked' : ''} aria-label="Tính ngoài giờ"></td>
+        <td><input type="checkbox" data-tick${on ? ' checked' : ''}${r.khongTinh ? ' disabled title="Trả check không thành công — không tính"' : ''} aria-label="Tính ngoài giờ"></td>
         <td>${hm(r.tra)}</td><td>${esc(r.giao)}</td>
         <td><select data-cho>${opts(ma)}</select></td>
         <td>${r.maDon.split(/\s*,\s*/).map(esc).join('<br>')}</td><td>${esc(r.khach)}</td><td>${esc(r.diaChi)}</td>
@@ -505,7 +522,7 @@
       put(r, 13, x.diaChi); put(r, 14, x.km, null, '0.00'); put(r, 15, t.tien, null, '#,##0');
       if (x.nhan !== null && x.nhan !== undefined) put(r, 16, Math.max(0, Math.floor((x.tra - x.nhan) / 86400)));
       put(r, 17, x.xe); put(r, 18, x.giao);
-      put(r, 19, [t.trung ? 'Trùng khách trong ngày' : '', ma && x.nv && ma !== x.nv.ma ? 'Đổi người tính' : ''].filter(Boolean).join('; '));
+      put(r, 19, [t.trung ? 'Trùng khách trong ngày' : '', t.trungDon ? `Đơn đã thưởng lúc ${vnDM(t.trungDon.day)} ${hm(t.trungDon.tra)}` : '', ma && x.nv && ma !== x.nv.ma ? 'Đổi người tính' : ''].filter(Boolean).join('; '));
     });
     r++;
     put(r, 0, 'TỔNG CỘNG', T); for (let c = 1; c < 15; c++) put(r, c, '', T);
