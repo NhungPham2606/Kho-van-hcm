@@ -481,7 +481,20 @@
     $('ltSend').disabled = $('ltTest').disabled = true;
     msg($('ltSendMsg'), '<span class="spin"></span>Đang đặt lệnh gửi…', 'info');
     try {
-      const r = await gh(`/contents/${DIR}/gui/${encodeURIComponent(id)}.json`, { method: 'PUT', body: JSON.stringify({ message: `Yeu cau gui mail luong thuong ${ky}${thu ? ' (thu)' : ''} (tu web)`, content: b64enc(JSON.stringify(req, null, 1) + '\n'), branch: 'main' }) });
+      // Đặt lệnh = tạo file gui/<id>.json. Nếu đúng lúc đó trang đang tự lưu hồ sơ/cài đặt, GitHub báo trùng
+      // ("is at … but expected …") -> đợi chút rồi thử lại; nếu file đã tạo được ở lần trước thì coi như xong.
+      const url = `/contents/${DIR}/gui/${encodeURIComponent(id)}.json`;
+      const body = JSON.stringify({ message: `Yeu cau gui mail luong thuong ${ky}${thu ? ' (thu)' : ''} (tu web)`, content: b64enc(JSON.stringify(req, null, 1) + '\n'), branch: 'main' });
+      let r = null;
+      for (let lan = 0; !r; lan++) {
+        try { r = await gh(url, { method: 'PUT', body }); }
+        catch (e) {
+          if (!(e.status === 409 || e.status === 422) || lan >= 4) throw e;
+          try { const co = await gh(`${url}?ref=main&t=${Date.now()}`); r = { content: co, commit: null }; break; }
+          catch (e2) { if (e2.status !== 404) throw e2; }
+          await sleep(1000 * (lan + 1));
+        }
+      }
       cho[id] = { id, ky, thu: !!thu, luc: req.taoLuc, commit: r.commit && r.commit.sha, to, cc, subject: req.subject, files: req.files };
       if (!thu) { cd.daDung = [...new Set((cd.daDung || []).concat(to, cc).map(x => x.toLowerCase()))]; luuCd(); }
       persist(); render();
