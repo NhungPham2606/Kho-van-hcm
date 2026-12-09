@@ -246,7 +246,7 @@
     $('titleTH').innerHTML = `DANH SÁCH XÉT THƯỞNG KPIs THÁNG ${m} NĂM ${y}<br>Bộ phận: Kế toán - Kho vận CN Hồ Chí Minh`;
     const L = filt(rows); let html = '', stt = 0, g = null;
     L.forEach(r => {
-      if (r.group !== g) { g = r.group; html += `<tr class="grp"><td colspan="18">${esc(g || '(chưa có bộ phận)')}</td></tr>`; }
+      if (r.group !== g) { g = r.group; html += `<tr class="grp"><td colspan="19">${esc(g || '(chưa có bộ phận)')}</td></tr>`; }
       stt++;
       const tsO = archiveTs(r.ma) || {};
       html += `<tr class="${r.ts ? 'tsan' : r.nop ? '' : 'nonop'}" data-ma="${esc(r.ma)}"><td class="r">${stt}</td><td>${esc(r.ma)}</td><td class="name">${esc(r.ten)}${r.ts ? ' <span class="src">(nghỉ thai sản)</span>' : r.nop ? '' : ' <span class="src">(chưa nộp)</span>'}${r.tuDong ? ` <span class="src" title="Chưa có trong file tổng hợp — tự thêm từ file &quot;${esc(r.tuDong.file)}&quot;">(tự thêm)</span>` : ''}</td>
@@ -256,13 +256,17 @@
         <td class="r"${r.tMuon ? ` title="Đi muộn ${r.muonLan} lần — ${esc(r.muonCT || r.muonNgay)} — sửa ở tab Trừ điểm đi muộn"` : ''}>${r.tMuon ? `<a href="#di-muon" class="muon">${fmtD(r.tMuon)}</a><div class="src">${r.muonLan} lần</div>` : ''}</td>
         <td class="r bold">${fmtD(r.tru)}</td><td class="r bold">${r.nop ? fmtD(r.conLai) : 0}</td><td class="r">${r.nop ? (r.pct * 100).toFixed(1).replace('.', ',') + '%' : '0%'}</td>
         <td><span class="xl ${r.loai}">${r.loai}</span></td><td class="r">${vnd(r.muc)}</td><td class="r money">${vnd(r.thuong)}</td>
-        <td${r.nhanViec ? ` title="Nhận việc ${K.ngayVN(r.nhanViec)}${r.nhanViecTay ? ' (nhập tay)' : ' (theo chấm công)'}"` : ''}>${r.loaiHD === 'TV1' || r.loaiHD === 'TV2' ? 'TV' : 'CT'}${r.loaiHD === 'TV1' ? ' <span class="src">tháng đầu</span>' : r.loaiHD === 'TV2' ? ' <span class="src">từ tháng 2</span>' : ''}${r.nhanViec && /^TV/.test(r.loaiHD) ? `<div class="src">NV ${K.ngayVN(r.nhanViec)}</div>` : ''}</td><td class="kv-badge">${esc(r.kv)}</td>
+        <td${r.nhanViec ? ` title="Nhận việc ${K.ngayVN(r.nhanViec)}${r.nhanViecTay ? ' (nhập tay)' : ' (theo chấm công)'}"` : ''}>${r.loaiHD === 'TV1' || r.loaiHD === 'TV2' ? 'TV' : 'CT'}${r.loaiHD === 'TV1' ? ' <span class="src">tháng đầu</span>' : r.loaiHD === 'TV2' ? ' <span class="src">từ tháng 2</span>' : ''}${r.nhanViec && /^TV/.test(r.loaiHD) ? `<div class="src">NV ${K.ngayVN(r.nhanViec)}</div>` : ''}</td>
+        <td class="ts-cell tv-cell"><label class="ts-chk"><input type="checkbox" data-tv="on"${/^TV/.test(r.loaiHD) ? ' checked' : ''}> Thử việc</label>${/^TV/.test(r.loaiHD) ? `
+          <span class="ts-d">nhận việc từ <input class="cell d" type="date" data-tv="tu" value="${esc(r.nhanViec || '')}" title="${r.nhanViecTay ? 'Nhập tay' : r.nhanViec ? 'Theo ghi chú Nhận việc trên bảng chấm công — sửa được' : 'Chọn ngày nhận việc'}"></span>
+          <span class="ts-d"><select class="cell tv-sel" data-tv="loai"><option value="TV1"${r.loaiHD === 'TV1' ? ' selected' : ''}>Tháng đầu – không thưởng</option><option value="TV2"${r.loaiHD === 'TV2' ? ' selected' : ''}>Từ tháng 2 – có thưởng</option></select></span>` : ''}</td>
+        <td class="kv-badge">${esc(r.kv)}</td>
         <td class="ts-cell"><label class="ts-chk"><input type="checkbox" data-ts="on"${tsO.on ? ' checked' : ''}> Nghỉ TS</label>${tsO.on ? `
           <span class="ts-d">từ <input class="cell d" type="date" data-ts="tu" value="${esc(tsO.tu || '')}"></span><span class="ts-d">đến <input class="cell d" type="date" data-ts="den" value="${esc(tsO.den || '')}" title="Ngày đi làm lại — bỏ trống nếu chưa biết"></span>` : ''}</td>
         <td><input class="cell txt" type="text" data-f="lyDo" value="${esc(r.lyDoKhac)}" placeholder="${r.ts ? 'Nghỉ thai sản – không tính thưởng' : 'Lý do trừ khác…'}" title="${esc(r.lyDo)}"></td></tr>`;
     });
-    $('thBody').innerHTML = html || '<tr><td colspan="18" style="text-align:center;color:#9ca3af;padding:20px">Chưa có nhân viên — nạp file tổng hợp tháng trước ở bước ①</td></tr>';
-    $('thFoot').innerHTML = `<td colspan="13">Tổng cộng (${L.length} nhân viên)</td><td class="r">${vnd(L.reduce((s, r) => s + r.thuong, 0))}</td><td colspan="4"></td>`;
+    $('thBody').innerHTML = html || '<tr><td colspan="19" style="text-align:center;color:#9ca3af;padding:20px">Chưa có nhân viên — nạp file tổng hợp tháng trước ở bước ①</td></tr>';
+    $('thFoot').innerHTML = `<td colspan="13">Tổng cộng (${L.length} nhân viên)</td><td class="r">${vnd(L.reduce((s, r) => s + r.thuong, 0))}</td><td colspan="5"></td>`;
     // ô "Trạng thái" (fix loai text) — hiển thị đúng loại
     L.forEach(r => { const tr = $('thBody').querySelector(`tr[data-ma="${CSS.escape(r.ma)}"] td:nth-child(12) .xl`); if (tr) { tr.className = 'xl ' + r.loai; tr.textContent = r.loai; } });
   }
@@ -368,8 +372,30 @@
   });
   // nhập ngày phép / trừ khác / lý do trên bảng tổng hợp
   function archiveTs(ma) { const k = cur(), e = k && (archive[k].roster || []).find(x => x.ma === ma); return e && e.ts; }
+  // ngày "Nhận việc" của 1 người theo ghi chú cuối dòng bảng chấm công cùng tháng ('' nếu không có)
+  function nvChamCong(k, ma) { const c = (ccRows(k) || []).find(x => x.ma === ma); return c ? K.ngayNhanViec(c.ghiChu) : ''; }
   $('thBody').addEventListener('change', e => {
     const t = e.target;
+    if (t.dataset && t.dataset.tv) {
+      const k = cur(), ma = t.closest('tr').dataset.ma, nv = (archive[k].roster || []).find(x => x.ma === ma);
+      if (!nv) return;
+      if (t.dataset.tv === 'on') {
+        if (t.checked) {
+          if (!nv.nhanViec) { const d = nvChamCong(k, ma); if (d) nv.nhanViec = d; }
+          // tháng thử việc đầu = tháng đầu có trong bảng KPIs (chưa có ở tháng trước); không có tháng trước thì theo ngày nhận việc
+          nv.loai = K.thangDauTV(ma, k, nv.nhanViec, rosterTruoc(k)) || 'TV1';
+        } else nv.loai = 'CT';
+      } else if (t.dataset.tv === 'tu') {
+        if (t.value) {
+          nv.nhanViec = t.value; nv.nhanViecTay = true;
+          if (!rosterTruoc(k)) { const l = K.thangDauTV(ma, k, t.value, null); if (l) nv.loai = l; }
+        } else { delete nv.nhanViec; delete nv.nhanViecTay; const d = nvChamCong(k, ma); if (d) nv.nhanViec = d; }
+      } else if (t.dataset.tv === 'loai') nv.loai = t.value;
+      delete nv.kiemTV; delete nv.tvSua;
+      touch(k);
+      const y = window.scrollY; renderAll(); window.scrollTo(0, y);
+      return;
+    }
     if (t.dataset && t.dataset.ts) {
       const k = cur(), ma = t.closest('tr').dataset.ma, nv = (archive[k].roster || []).find(x => x.ma === ma);
       if (!nv) return;
@@ -711,8 +737,8 @@
       const pane = document.querySelector('[data-pane="tong-hop"]').cloneNode(true); pane.hidden = false;
       pane.querySelectorAll('.no-snap').forEach(x => x.remove());
       // bỏ 2 cột nhập (ngày phép, trừ khác), ô lý do -> chữ đầy đủ
-      pane.querySelectorAll('tr').forEach(tr => { if (tr.classList.contains('grp')) { const td = tr.querySelector('td'); if (td) td.colSpan = 14; return; } [...tr.children].forEach((c, i) => { if (i === 5 || i === 6) c.remove(); }); });
-      pane.querySelectorAll('tfoot td').forEach((c, i) => { if (i === 0) c.colSpan = 10; });
+      pane.querySelectorAll('tr').forEach(tr => { if (tr.classList.contains('grp')) { const td = tr.querySelector('td'); if (td) td.colSpan = 16; return; } if (tr.parentElement.tagName === 'TFOOT') return; [...tr.children].forEach((c, i) => { if (i === 5 || i === 6 || i === 15) c.remove(); }); });
+      pane.querySelectorAll('tfoot td').forEach((c, i) => { if (i === 0) c.colSpan = 11; if (i === 2) c.colSpan = 4; });
       pane.querySelectorAll('tbody tr[data-ma]').forEach(tr => { const ma = tr.dataset.ma, r = rows.find(x => x.ma === ma), td = tr.lastElementChild; if (td) td.textContent = r ? r.lyDo : ''; });
       const card = document.createElement('div'); card.className = 'snap-card'; card.append(pane); wrap.append(card);
     }
