@@ -42,7 +42,7 @@
     if (Number(r.tPhep)) tru.push([`Nghỉ phép ${soVN(String(r.phep).replace(',', '.'))} ngày`, Number(r.tPhep)]);
     if (Number(r.tKhac)) tru.push([gon(r.lyDoKhac) || 'Trừ khác', Number(r.tKhac)]);
     else if (gon(r.lyDoKhac)) ghi.push(gon(r.lyDoKhac));
-    if (r.tv1) ghi.push('Thử việc tháng đầu – không tính thưởng');
+    if (r.tv1) ghi.push(`Thử việc tháng đầu${/^\d{4}-\d{2}-\d{2}$/.test(r.nhanViec || '') ? ` (nhận việc ${r.nhanViec.slice(8, 10)}/${r.nhanViec.slice(5, 7)}/${r.nhanViec.slice(0, 4)})` : ''} – không tính thưởng`);
     let s = tru.map(([t, d]) => `${t} (-${soVN(d)})`).join(' + ');
     if (tru.length > 1) s += ` = ${soVN(tru.reduce((a, x) => a + x[1], 0))}`;
     return [s, ...ghi].filter(Boolean).join('; ');

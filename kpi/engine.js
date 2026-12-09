@@ -43,8 +43,12 @@
       const ma = normMa(r[C.ma]);
       if (!ma && a && !norm(r[C.ten])) { group = a; continue; }
       if (!ma) continue;
-      const gc = norm(r[C.gc]).toUpperCase();
-      list.push({ ma, ten: norm(r[C.ten]), group, kv: norm(r[C.kv]).toUpperCase(), loai: gc === 'TV' ? 'TV2' : 'CT' });
+      // Ghi chú: "TV1" = thử việc tháng đầu (không thưởng), "TV" / "TV2" = thử việc từ tháng 2, còn lại CT.
+      // TV1 hay bị chép nguyên từ file tháng trước -> đánh dấu kiemTV để trang đối chiếu với kỳ trước / ngày nhận việc (doiChieuTV)
+      const gc = norm(r[C.gc]).toUpperCase().replace(/[\s.\-_]/g, '');
+      const e = { ma, ten: norm(r[C.ten]), group, kv: norm(r[C.kv]).toUpperCase(), loai: /^TV0?1$/.test(gc) ? 'TV1' : /^TV/.test(gc) ? 'TV2' : 'CT' };
+      if (e.loai === 'TV1') e.kiemTV = true;
+      list.push(e);
     }
     if (!list.length) throw new Error('Không đọc được nhân viên nào từ file tổng hợp.');
     const m = (aoa.slice(0, hr).map(r => (r || []).map(norm).join(' ')).join(' ').match(/tháng\s*(\d{1,2})\s*năm\s*(\d{4})/i));
@@ -332,16 +336,55 @@
     if (!m || +m[1] < 1 || +m[1] > 31 || +m[2] < 1 || +m[2] > 12) return '';
     return `${m[3].length === 2 ? 2000 + +m[3] : +m[3]}-${pad2(m[2])}-${pad2(m[1])}`;
   }
+  // số tháng từ tháng nhận việc ("YYYY-MM-DD") đến kỳ ("YYYY-MM"); null nếu thiếu
+  const lechThang = (ky, nv) => /^\d{4}-\d{2}$/.test(ky || '') && /^\d{4}-\d{2}/.test(nv || '')
+    ? (+ky.slice(0, 4) * 12 + +ky.slice(5, 7)) - (+nv.slice(0, 4) * 12 + +nv.slice(5, 7)) : null;
+  // Tháng thử việc ĐẦU (TV1, không thưởng) = tháng đầu tiên nhân viên có trong bảng KPIs — theo cách người dùng làm:
+  //   Thúy Quyên nhận việc 10/09 -> TV1 ở T9; Xuân Anh nhận việc 21/09, T9 chưa có trong bảng -> TV1 ở T10;
+  //   Thuý An có ở T10 (TV1) -> T11 có thưởng; Kim Phượng nhận việc 19/10, T10 chưa có -> TV1 ở T11.
+  // truoc: danh sách kỳ liền trước (null nếu chưa lưu kỳ đó). Không có kỳ trước thì đoán theo ngày nhận việc:
+  // nhận việc tháng trước sau ngày 15 thường chưa kịp có KPIs tháng đó -> tháng này mới là tháng đầu.
+  function thangDauTV(ma, ky, nv, truoc) {
+    const l = lechThang(ky, nv);
+    if (truoc) return truoc.some(x => x.ma === ma) ? 'TV2' : 'TV1';
+    if (l === null) return null;
+    return l <= 0 ? 'TV1' : l === 1 ? (+nv.slice(8, 10) > 15 ? 'TV1' : 'TV2') : 'TV2';
+  }
+  // Đối chiếu Loại thử việc của danh sách 1 kỳ (sửa trên chính các dòng, trả về các dòng đã đổi):
+  //   - ngày nhận việc: nhập tay (nhanViecTay) > ghi chú "Nhận việc …" trên chấm công; chỉ lưu cho người thử việc (ghi vào Lý do)
+  //   - dòng file tổng hợp ghi TV1 (kiemTV): đã có trong bảng kỳ trước -> TV2 (TV1 chép nhầm từ tháng trước), không -> giữ TV1.
+  //     Đổi thì ghi tvSua {cu, moi} để trang báo cho người dùng.
+  // cc: [{ma, ghiChu}] hoặc null (chưa có chấm công tháng này); truoc: danh sách kỳ liền trước hoặc null.
+  function doiChieuTV(roster, cc, ky, truoc) {
+    const doi = [], ccMa = {};
+    (cc || []).forEach(r => { if (r && r.ma) ccMa[normMa(r.ma)] = r; });
+    (roster || []).forEach(e => {
+      let co = false;
+      if (!e.nhanViecTay && (/^TV/.test(e.loai) || e.kiemTV) && ccMa[e.ma]) {
+        const nv = ngayNhanViec(ccMa[e.ma].ghiChu);
+        if (nv && nv !== e.nhanViec) { e.nhanViec = nv; co = true; }
+      }
+      if (e.kiemTV) {
+        const moi = thangDauTV(e.ma, ky, e.nhanViec, truoc);
+        if (moi || cc) { // chưa có kỳ trước lẫn chấm công -> chờ, tạm giữ TV1 như file
+          delete e.kiemTV; co = true;
+          if (moi && moi !== e.loai) { e.tvSua = { cu: e.loai, moi, theo: truoc ? 'kyTruoc' : 'nhanViec' }; e.loai = moi; }
+        }
+      }
+      if (co) doi.push(e);
+    });
+    return doi;
+  }
   // Người có file KPIs trong kỳ nhưng chưa có trong danh sách (thường là nhân viên mới — file tổng hợp của người dùng chưa
   // kịp thêm) -> tự thêm để có trong bảng thưởng. Chỉ thêm khi file có Mã NV và mã đó có trong bảng chấm công cùng tháng:
   //   - Bộ phận + KV: lấy theo người trong danh sách cùng phòng ban + chức vụ trên chấm công (vd Kim Phượng "Văn phòng Cần Thơ ·
   //     Nhân viên đơn hàng" = Thuý An -> Kế Toán - Cần Thơ, KTCT); không có ai cùng chức vụ thì theo người cùng phòng ban,
   //     ưu tiên nhóm Kế toán nếu file là PDF "Báo cáo công việc" / chức vụ có chữ kế toán, đơn hàng.
-  //   - Loại theo ngày "Nhận việc" trên chấm công: nhận việc trong tháng của kỳ -> TV1 (tháng đầu, không thưởng);
-  //     tháng trước kỳ -> TV2 (thử việc từ tháng 2, có thưởng); sớm hơn hoặc không ghi ngày -> CT.
-  // cc: [{ma, ten, pb, cv, ghiChu}]; bo: các mã người dùng đã xóa khỏi danh sách kỳ này -> không tự thêm lại.
-  // Trả về { roster (bản mới), them: [các dòng đã thêm] }.
-  function nvTuFile(roster, files, cc, ky, bo) {
+  //   - Loại theo ngày "Nhận việc" trên chấm công: nhận việc trong 2 tháng gần đây -> thử việc, TV1 nếu đây là tháng đầu có
+  //     trong bảng KPIs (thangDauTV); nhận việc sớm hơn hoặc không ghi ngày -> CT.
+  // cc: [{ma, ten, pb, cv, ghiChu}]; bo: các mã người dùng đã xóa khỏi danh sách kỳ này -> không tự thêm lại;
+  // truoc: danh sách kỳ liền trước (null nếu chưa lưu). Trả về { roster (bản mới), them: [các dòng đã thêm] }.
+  function nvTuFile(roster, files, cc, ky, bo, truoc) {
     const R = (roster || []).slice(), them = [], ccMa = {};
     (cc || []).forEach(r => { if (r && r.ma) ccMa[normMa(r.ma)] = r; });
     const nk = s => fold(s).replace(/\s+/g, ' ').trim();
@@ -361,19 +404,17 @@
       };
       const g = chon(x => nk(x.pb) === nk(c.pb) && nk(x.cv) === nk(c.cv), false) || chon(x => nk(x.pb) === nk(c.pb), true);
       if (!g) return;
-      const nv = ngayNhanViec(c.ghiChu);
-      let loai = 'CT';
-      if (nv && /^\d{4}-\d{2}$/.test(ky || '')) {
-        const lech = (+ky.slice(0, 4) * 12 + +ky.slice(5, 7)) - (+nv.slice(0, 4) * 12 + +nv.slice(5, 7));
-        loai = lech <= 0 ? 'TV1' : lech === 1 ? 'TV2' : 'CT';
-      }
+      const nv = ngayNhanViec(c.ghiChu), l = lechThang(ky, nv);
+      const loai = l !== null && l <= 1 ? thangDauTV(ma, ky, nv, truoc) : 'CT';
       const ten = /[a-zà-ỹ]/.test(norm(f.ten)) ? norm(f.ten) : norm(c.ten) || norm(f.ten);
       const r = { ma, ten, group: g[0], kv: g[1], loai, tuDong: { file: f.fileName, nhanViec: nv, pb: norm(c.pb), cv: norm(c.cv).replace(/\s+/g, ' ') } };
+      if (nv && loai !== 'CT') r.nhanViec = nv;
       chenNV(R, r); them.push(r);
     });
     return { roster: R, them };
   }
 
+  const lyDoTV1 = e => `Thử việc tháng đầu${e && e.nhanViec ? ` (nhận việc ${ngayVN(e.nhanViec)})` : ''} – không tính thưởng`;
   function compute(roster, files, inputs, ky, phepCC, diMuon) {
     const byMa = {};
     (files || []).forEach(f => { const e = matchFile(roster, f); if (e) byMa[e.ma] = f; });
@@ -399,12 +440,12 @@
       const lyDo = [!nop ? 'KHÔNG NỘP KPIS' : '', tFile ? `${f.truLyDo || 'Trừ trong file KPIs'} (-${tFile})` : '',
         tMuon ? `Đi muộn ${muonLan} lần (ngày ${muonNgay}) (-${tMuon})` : '',
         num(inp.phep) ? `Nghỉ phép ${String(num(inp.phep)).replace('.', ',')} ngày${phepNgay ? ` (${phepNgay})` : ''} (${tPhep ? '-' + tPhep : 'không trừ'})` : '',
-        tKhac ? `${norm(inp.lyDo) || 'Trừ khác'} (-${tKhac})` : norm(inp.lyDo), tv1 ? 'Thử việc tháng đầu – không tính thưởng' : '']
+        tKhac ? `${norm(inp.lyDo) || 'Trừ khác'} (-${tKhac})` : norm(inp.lyDo), tv1 ? lyDoTV1(e) : '']
         .filter(Boolean).join('; ');
       return Object.assign({}, e, { loaiHD: e.loai, nop, ts: false, file: f ? f.fileName : '', fileLyDo: nop ? f.truLyDo || '' : '', tv1, ban, tFile, tPhep, tKhac, tMuon, muonLan, muonNgay, muonCT, tru, conLai, pct: conLai / 1000, loai, muc, thuong: muc, lyDo, phepNguon,
         phep: inp.phep || '', truKhac: inp.truKhac || '', lyDoKhac: inp.lyDo || '' });
     });
   }
 
-  root.KPI = { RULES, parseRoster, parseKpiFile, parsePdfText, compute, tsTrongKy, matchFile, nameKey, parseDiMuonText, parseDiMuonSheet, gopDiMuon, mucDiMuon, suaDiemTongDiMuon, ganMaDiMuon, giongTen, DIEM_DI_MUON, isKeToan, truPhep, xepLoai, normMa, nvTuFile, chenNV, ngayNhanViec, ngayVN };
+  root.KPI = { RULES, parseRoster, parseKpiFile, parsePdfText, compute, tsTrongKy, matchFile, nameKey, parseDiMuonText, parseDiMuonSheet, gopDiMuon, mucDiMuon, suaDiemTongDiMuon, ganMaDiMuon, giongTen, DIEM_DI_MUON, isKeToan, truPhep, xepLoai, normMa, nvTuFile, chenNV, ngayNhanViec, ngayVN, doiChieuTV, thangDauTV, lyDoTV1 };
 })(typeof self !== 'undefined' ? self : window);
