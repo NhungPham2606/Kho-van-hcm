@@ -30,6 +30,12 @@ table.ng-table select { font: inherit; font-size: 12px; padding: 2px 4px; border
 .ng-tag.bad { background: #fde8e8; color: #9b1c1c; }
 .ng-tag.moi { background: #fef3c7; color: #92400e; font-weight: 600; }
 .ng-cfg summary { cursor: pointer; font-size: 14px; }
+.ng-add { margin-top: 14px; padding: 12px 14px; border: 1px dashed #c7d2fe; border-radius: 10px; background: #f8faff; }
+.ng-add-row { margin-top: 8px; grid-template-columns: 160px minmax(220px, 1fr) auto; align-items: end; }
+button.ng-tag { border: 0; cursor: pointer; font: inherit; font-size: 11px; }
+button.ng-tag:hover { filter: brightness(.95); text-decoration: underline; }
+.ng-bo { font-size: 12px; padding: 2px 8px; border: 1px solid #e5e7eb; border-radius: 6px; background: #fff; color: #9b1c1c; cursor: pointer; }
+.ng-bo:hover { background: #fde8e8; }
 </style>
 </head>
 <body>
@@ -225,9 +231,19 @@ table.ng-table select { font: inherit; font-size: 12px; padding: 2px 4px; border
               <button type="button" class="primary" id="ngXuat">Tải bảng Ngoài giờ (.xlsx)</button>
             </div>
             <div class="table-wrap" style="margin-top:10px"><table class="ledger">
-              <thead><tr><th>Mã NV</th><th>Họ và tên</th><th>Số lần tính</th><th>≤ 2 km</th><th>≤ 5 km</th><th>&gt; 5 km</th><th>Tổng hỗ trợ</th></tr></thead>
+              <thead><tr><th>Mã NV</th><th>Họ và tên</th><th>Số lần tính</th><th>≤ 2 km</th><th>≤ 5 km</th><th>&gt; 5 km</th><th>Tổng hỗ trợ</th><th></th></tr></thead>
               <tbody id="ngSum"></tbody><tfoot><tr id="ngSumFoot"></tr></tfoot>
             </table></div>
+            <div class="ng-add pol" id="ngAddBox">
+              <b>➕ Thêm nhân viên được tính ngoài giờ</b>
+              <div class="pol-grid ng-add-row">
+                <label>Mã NV<input type="text" id="ngAddMa" inputmode="numeric" maxlength="8" placeholder="VD: 020701" autocomplete="off"></label>
+                <label>Họ và tên — đúng như cột Người giao hàng<input type="text" id="ngAddTen" list="ngTenGoiY" placeholder="Gõ hoặc chọn tên có trong file" autocomplete="off"></label>
+                <div><button type="button" class="primary" id="ngAddBtn">Thêm vào danh sách</button></div>
+              </div>
+              <datalist id="ngTenGoiY"></datalist>
+              <div class="note" id="ngAddMsg" style="margin-top:6px"></div>
+            </div>
             <p class="note" style="margin-top:8px">File tải về có cùng cột với sheet "Ngoài giờ" chị đang làm (ghi số, không ghi công thức): phần tổng theo nhân viên ở trên, chi tiết từng dòng đã tick ở dưới.</p>
           </div>
 
@@ -244,7 +260,7 @@ table.ng-table select { font: inherit; font-size: 12px; padding: 2px 4px; border
               </div>
               <label class="ng-chk" style="margin-top:10px"><input type="checkbox" id="ngChiXeMay"> Chỉ tick sẵn chuyến <b>xe máy</b></label><br>
               <label class="ng-chk" style="margin-top:6px"><input type="checkbox" id="ngBuTru"> Cho đơn đã tick được dùng <b>bù trừ</b> khi thiếu định mức. Đang chọn: để trống = đơn đã tick loại hẳn khỏi tỷ lệ tính công.</label>
-              <label style="display:block;margin-top:12px">Nhân viên được tính ngoài giờ — mỗi dòng: <code>Mã NV  Họ và tên</code> (tên đúng như cột Người giao hàng)
+              <label style="display:block;margin-top:12px">Nhân viên được tính ngoài giờ — mỗi dòng: <code>Mã NV  Họ và tên</code> (tên đúng như cột Người giao hàng). Thêm nhanh từng người: dùng ô "Thêm nhân viên" ở bảng Tổng hợp phía trên
                 <textarea id="ngNV" rows="10" style="width:100%;margin-top:6px" spellcheck="false"></textarea></label>
               <div class="download-row">
                 <button type="button" class="primary" id="ngCfgSave">Lưu cài đặt</button>
@@ -430,7 +446,7 @@ table.ng-table select { font: inherit; font-size: 12px; padding: 2px 4px; border
 <script src="../assets/flows.js?v=20261209a"></script>
 <script src="../assets/layout.js?v=20261205a"></script>
 <script src="app.js?v=20261209a"></script>
-<script src="ngoai-gio.js?v=20261209c"></script>
+<script src="ngoai-gio.js?v=20261209d"></script>
 <script>
 // Moi dau muc la 1 man hinh rieng, chon qua menu trai (#hash).
 (function () {

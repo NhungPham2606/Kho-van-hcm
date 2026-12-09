@@ -326,7 +326,7 @@
       const on = daChon(r), t = tien.get(r.key), ma = tinhCho(r);
       if (on) { nOn++; sOn += t ? t.tien : 0; }
       const tags = [];
-      if (!r.nv) tags.push('<span class="ng-tag bad">Ngoài danh sách</span>');
+      if (!r.nv) tags.push(`<button type="button" class="ng-tag bad" data-them="${esc(r.giao)}" title="Thêm người này vào danh sách được tính">Ngoài danh sách · + Thêm</button>`);
       r.lyDo.forEach(l => tags.push(`<span class="ng-tag bad">${esc(l)}</span>`));
       if (isMoi(r)) tags.push('<span class="ng-tag moi">Mới — có sau khi duyệt</span>');
       if (on && t && t.trung) tags.push('<span class="ng-tag warn">Trùng khách trong ngày — 0đ</span>');
@@ -360,10 +360,13 @@
   }
   function renderSum() {
     const list = tongTheoNV();
-    $('ngSum').innerHTML = list.map(o => `<tr><td>${esc(o.ma)}</td><td>${esc(o.ten)}</td><td>${o.lan}</td><td>${o.t1}</td><td>${o.t2}</td><td>${o.t3}</td><td><b>${money(o.tien)}</b></td></tr>`).join('')
-      || '<tr><td colspan="7" class="note" style="text-align:center;padding:18px">Chưa có nhân viên</td></tr>';
+    const trongDS = new Set(cfg.nhanVien.map(n => n.ma));
+    $('ngSum').innerHTML = list.map(o => `<tr><td>${esc(o.ma)}</td><td>${esc(o.ten)}</td><td>${o.lan}</td><td>${o.t1}</td><td>${o.t2}</td><td>${o.t3}</td><td><b>${money(o.tien)}</b></td>
+      <td>${o.ma && trongDS.has(o.ma) ? `<button type="button" class="ng-bo" data-bo="${esc(o.ma)}" title="Bỏ khỏi danh sách được tính">Bỏ</button>` : ''}</td></tr>`).join('')
+      || '<tr><td colspan="8" class="note" style="text-align:center;padding:18px">Chưa có nhân viên</td></tr>';
     const s = k => list.reduce((a, o) => a + o[k], 0);
-    $('ngSumFoot').innerHTML = `<td colspan="2">Tổng cộng</td><td>${s('lan')}</td><td>${s('t1')}</td><td>${s('t2')}</td><td>${s('t3')}</td><td>${money(s('tien'))}</td>`;
+    $('ngSumFoot').innerHTML = `<td colspan="2">Tổng cộng</td><td>${s('lan')}</td><td>${s('t1')}</td><td>${s('t2')}</td><td>${s('t3')}</td><td>${money(s('tien'))}</td><td></td>`;
+    goiYTen();
   }
 
   // ------------------------------------------------------------ thao tác
@@ -433,6 +436,92 @@
     $('ngBuTru').checked = cfg.donDaTickDuocBuTru === true;
     $('ngNV').value = cfg.nhanVien.map(n => `${n.ma}\t${n.ten}`).join('\n');
   }
+  // ghi cau-hinh.json (thử lại 1 lần nếu máy khác vừa lưu), rồi tính lại đề xuất + báo cáo
+  async function luuCfg(next) {
+    try { cfgSha = await putJson(CFG_PATH, next, cfgSha, 'Ngoai gio: cap nhat cai dat (tu web)'); }
+    catch (e) {
+      if (e.status !== 409 && e.status !== 422) throw e;
+      cfgSha = (await getJson(CFG_PATH)).sha;
+      cfgSha = await putJson(CFG_PATH, next, cfgSha, 'Ngoai gio: cap nhat cai dat (tu web)');
+    }
+    cfg = next;
+    fillCfg();
+    if (raw) { rows = buildRows(raw, ky, cfg); render(); }
+    henTinhLai();
+  }
+
+  // ------------------------------------------------------------ thêm / bỏ nhân viên
+  // gợi ý: tên ở cột Người giao hàng của file tháng chưa có trong danh sách (nhiều lần ngoài giờ lên trước)
+  function goiYTen() {
+    if (!raw) { $('ngTenGoiY').innerHTML = ''; return; }
+    const c = colsOf(raw[0]), co = new Set(cfg.nhanVien.map(n => fold(n.ten)));
+    const dem = new Map();
+    for (let i = 1; i < raw.length; i++) {
+      const t = raw[i] && raw[i][c.giao] ? String(raw[i][c.giao]).trim().replace(/\s+/g, ' ') : '';
+      if (t && !co.has(fold(t)) && !dem.has(fold(t))) dem.set(fold(t), { ten: t, lan: 0 });
+    }
+    rows.forEach(r => { const o = dem.get(fold(r.giao)); if (o) o.lan++; });
+    $('ngTenGoiY').innerHTML = [...dem.values()].sort((a, b) => b.lan - a.lan || a.ten.localeCompare(b.ten, 'vi'))
+      .map(o => `<option value="${esc(o.ten)}">${o.lan ? o.lan + ' lần ngoài giờ tháng này' : 'chưa có lần ngoài giờ'}</option>`).join('');
+  }
+  const coTrongFile = ten => {
+    if (!raw) return true;
+    const c = colsOf(raw[0]), f = fold(ten);
+    for (let i = 1; i < raw.length; i++) if (raw[i] && fold(raw[i][c.giao]) === f) return true;
+    return false;
+  };
+  $('ngAddTen').addEventListener('input', () => {
+    const f = fold($('ngAddTen').value), n = cfg.nhanVien.find(x => fold(x.ten) === f);
+    $('ngAddMsg').textContent = n ? `Đã có trong danh sách: ${n.ma} · ${n.ten}` : '';
+  });
+  $('ngAddBtn').addEventListener('click', async () => {
+    const msg = $('ngAddMsg');
+    const ma = $('ngAddMa').value.trim(), ten = $('ngAddTen').value.trim().replace(/\s+/g, ' ');
+    if (!/^\d{3,8}$/.test(ma)) { msg.textContent = 'Mã NV chỉ gồm số (3–8 chữ số).'; $('ngAddMa').focus(); return; }
+    if (!ten) { msg.textContent = 'Nhập họ và tên.'; $('ngAddTen').focus(); return; }
+    const trungMa = cfg.nhanVien.find(n => n.ma === ma), trungTen = cfg.nhanVien.find(n => fold(n.ten) === fold(ten));
+    if (trungMa) { msg.textContent = `Mã ${ma} đã có: ${trungMa.ten}.`; return; }
+    if (trungTen) { msg.textContent = `${trungTen.ten} đã có trong danh sách (mã ${trungTen.ma}).`; return; }
+    const lech = !coTrongFile(ten);
+    if (lech && !confirm(`Không thấy "${ten}" ở cột Người giao hàng của file tháng này.\nTên phải viết đúng như trên app thì mới khớp. Vẫn thêm?`)) return;
+    $('ngAddBtn').disabled = true; msg.textContent = '⏳ Đang lưu…';
+    try {
+      await luuCfg(Object.assign({}, cfg, { nhanVien: [...cfg.nhanVien, { ma, ten }] }));
+      $('ngAddMa').value = ''; $('ngAddTen').value = '';
+      // ngày đã duyệt đã chốt tick (người ngoài DS lúc đó = không tick): hỏi có tick luôn không
+      const cu = rows.filter(r => r.nv && r.nv.ma === ma && store.duyet[r.day] && store.chon[r.key] === 0 && r.goiY);
+      const moi = rows.filter(r => r.nv && r.nv.ma === ma && !store.duyet[r.day] && daChon(r)).length;
+      msg.innerHTML = `✓ Đã thêm <b>${esc(ma)} · ${esc(ten)}</b>${lech ? ' (tên chưa thấy trong file)' : ''}. ` +
+        `${moi ? `Đã tick sẵn ${moi} lần ở các ngày chưa duyệt.` : ''}` +
+        (cu.length ? ` <button type="button" class="ng-bo" style="color:#1e429f" id="ngAddCu">Tick luôn ${cu.length} lần ở các ngày đã duyệt</button>` : '');
+      if (cu.length) $('ngAddCu').addEventListener('click', () => {
+        cu.forEach(r => set('chon', r.key, 1));
+        henTinhLai(); scheduleSave(); render();
+        msg.innerHTML = `✓ Đã thêm <b>${esc(ma)} · ${esc(ten)}</b> và tick ${cu.length} lần ở các ngày đã duyệt.`;
+      }, { once: true });
+    } catch (e) { msg.textContent = '❌ Lưu thất bại: ' + e.message; }
+    finally { $('ngAddBtn').disabled = false; }
+  });
+  $('ngSum').addEventListener('click', async e => {
+    const b = e.target.closest('[data-bo]');
+    if (!b) return;
+    const n = cfg.nhanVien.find(x => x.ma === b.dataset.bo);
+    if (!n || !confirm(`Bỏ ${n.ten} (${n.ma}) khỏi danh sách được tính ngoài giờ?\nNgày chưa duyệt sẽ thôi tick sẵn; ngày đã duyệt giữ nguyên tick.`)) return;
+    b.disabled = true;
+    try {
+      await luuCfg(Object.assign({}, cfg, { nhanVien: cfg.nhanVien.filter(x => x.ma !== n.ma) }));
+      $('ngAddMsg').textContent = `✓ Đã bỏ ${n.ma} · ${n.ten} khỏi danh sách.`;
+    } catch (err) { b.disabled = false; $('ngAddMsg').textContent = '❌ Lưu thất bại: ' + err.message; }
+  });
+  $('ngBody').addEventListener('click', e => {
+    const b = e.target.closest('[data-them]');
+    if (!b) return;
+    $('ngAddTen').value = b.dataset.them; $('ngAddMa').value = '';
+    $('ngAddMsg').textContent = `Nhập mã NV cho ${b.dataset.them} rồi bấm "Thêm vào danh sách".`;
+    $('ngAddBox').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    setTimeout(() => $('ngAddMa').focus(), 300);
+  });
+
   $('ngCfgSave').addEventListener('click', async () => {
     const msg = $('ngCfgMsg');
     const nv = [], bad = [];
@@ -454,15 +543,7 @@
     });
     msg.textContent = '⏳ Đang lưu…';
     try {
-      try { cfgSha = await putJson(CFG_PATH, next, cfgSha, 'Ngoai gio: cap nhat cai dat (tu web)'); }
-      catch (e) {
-        if (e.status !== 409 && e.status !== 422) throw e;
-        cfgSha = (await getJson(CFG_PATH)).sha;
-        cfgSha = await putJson(CFG_PATH, next, cfgSha, 'Ngoai gio: cap nhat cai dat (tu web)');
-      }
-      cfg = next;
-      if (raw) { rows = buildRows(raw, ky, cfg); render(); }
-      henTinhLai();
+      await luuCfg(next);
       msg.textContent = `✓ Đã lưu: ${nv.length} nhân viên. Đề xuất đã tính lại theo cài đặt mới.`;
     } catch (e) { msg.textContent = '❌ Lưu thất bại: ' + e.message; }
   });
