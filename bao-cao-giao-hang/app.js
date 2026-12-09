@@ -71,7 +71,7 @@
       const link = `<a href="${run.html_url}" target="_blank" rel="noopener">xem chi tiết ↗</a>`;
       if (run.status !== 'completed') { setStatus(statusEl, `${prefix} ⏳ Hệ thống đang tính lại… (${link})`, 'good'); continue; }
       if (run.conclusion === 'success') {
-        setStatus(statusEl, `${prefix} ✅ Đã tính lại xong — xem ở mục <a href="#ket-qua">Kết quả tính</a>. ${prefix.includes('tải lên') ? 'Nếu là file tháng đang chạy và có số liệu mới, mail hằng ngày đã được gửi luôn' : 'Không gửi mail'}. (${link})`, 'good');
+        setStatus(statusEl, `${prefix} ✅ Đã tính lại xong — xem ở mục <a href="#ket-qua">Kết quả tính</a>. ${prefix.includes('tải lên') ? 'Nếu là file tháng đang chạy và có số liệu mới, mail hằng ngày đã được gửi luôn. Duyệt giao ngoài giờ hôm qua ở mục <a href="#ngoai-gio">Ngoài giờ</a>' : 'Không gửi mail'}. (${link})`, 'good');
         if (onDone) onDone(true);
       } else {
         setStatus(statusEl, `${prefix} ❌ Tính lại bị lỗi — ${link}`, 'bad');
@@ -92,6 +92,7 @@
     $('nvCard').hidden = !connected;
     $('ltCard').hidden = !connected;
     $('xnCard').hidden = !connected;
+    $('ngCard').hidden = !connected;
   }
   async function connect(t) {
     token = t;
@@ -255,6 +256,7 @@
       setStatus(status, '✅ Đã tải lên.', 'good');
       await refreshList();
       kqLoadedFor = null;
+      document.dispatchEvent(new CustomEvent('kvh:data-changed', { detail: name }));
       watchRun(res.commit.sha, status, '✅ Đã tải lên.', () => { refreshList(); kqLoadedFor = null; });
     } catch (e) {
       setStatus(status, '❌ Tải lên thất bại: ' + esc(e.message), 'bad');
@@ -583,8 +585,15 @@
     if (id === 'nhan-vien' && !nvLoaded) loadNhanVien();
     if (id === 'luu-tru' && !files.length) refreshList();
     if (id === 'xac-nhan' && !xnLoaded) loadXacNhan();
+    if (id === 'ngoai-gio') document.dispatchEvent(new CustomEvent('kvh:ngoai-gio'));
   }
   document.addEventListener('kvh:section', e => loadSectionData(e.detail));
+
+  // Cầu nối cho các mục viết ở file riêng (ngoai-gio.js): dùng chung kết nối và danh sách file.
+  window.KVH_BCGH = {
+    gh, getRaw, toBase64, saveBlob, setStatus, esc, pathOf,
+    get connected() { return connected; }, get files() { return files; }, get latestName() { return latestName; },
+  };
 
   renderConnection();
   if (token) connect(token);

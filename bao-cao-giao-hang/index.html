@@ -7,6 +7,30 @@
 <link rel="icon" href="../assets/logo.png?v=2" type="image/png">
 <link rel="stylesheet" href="../assets/theme.css?v=20261003a">
 <script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js"></script>
+<style>
+.ng-days { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 14px; }
+.ng-day { border: 1px solid #e5e7eb; background: #fff; border-radius: 8px; padding: 6px 10px; font: inherit; font-size: 12.5px; cursor: pointer; text-align: center; min-width: 62px; line-height: 1.3; }
+.ng-day small { display: block; color: #6b7280; font-size: 11px; }
+.ng-day.done { background: #def7ec; border-color: #84e1bc; color: #03543f; }
+.ng-day.moi { box-shadow: inset 0 -3px 0 #f59e0b; }
+.ng-day.cur { outline: 2px solid #1a56db; outline-offset: 1px; }
+.ng-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 12px 0; }
+.ng-chk { display: inline-flex; gap: 6px; align-items: center; font-size: 13px; color: #4b5563; }
+table.ng-table td { vertical-align: top; }
+table.ng-table td:nth-child(6), table.ng-table td:nth-child(7), table.ng-table td:nth-child(12) { text-align: left; white-space: normal; min-width: 150px; }
+table.ng-table td:nth-child(5) { text-align: left; white-space: nowrap; font-size: 12px; }
+table.ng-table td:nth-child(3) { text-align: left; }
+table.ng-table tr.ng-off td { color: #9ca3af; }
+table.ng-table tr.ng-off td:first-child { color: inherit; }
+table.ng-table tr.ng-on { background: #f0fdf4; }
+table.ng-table input[type=checkbox] { width: 18px; height: 18px; cursor: pointer; }
+table.ng-table select { font: inherit; font-size: 12px; padding: 2px 4px; border: 1px solid #e5e7eb; border-radius: 6px; max-width: 150px; }
+.ng-tag { display: inline-block; font-size: 11px; padding: 1px 7px; border-radius: 999px; background: #f3f4f6; color: #4b5563; margin: 1px 2px 1px 0; white-space: nowrap; }
+.ng-tag.warn { background: #fdf6b2; color: #723b13; }
+.ng-tag.bad { background: #fde8e8; color: #9b1c1c; }
+.ng-tag.moi { background: #fef3c7; color: #92400e; font-weight: 600; }
+.ng-cfg summary { cursor: pointer; font-size: 14px; }
+</style>
 </head>
 <body>
 <div class="app">
@@ -40,6 +64,7 @@
               <tr><td>Đầu tháng</td><td>Tạo file tháng mới gồm 4 sheet (check tháng, Chấm công, GHI CHÚ, MNV)</td><td><span class="who manual">Người làm</span></td></tr>
               <tr><td>Trong tháng</td><td>Dán dữ liệu check đơn, chấm công, mã GHI CHÚ mới — kéo thả file lên mục "Cập nhật dữ liệu" (giữ nguyên tên)</td><td><span class="who manual">Người làm</span></td></tr>
               <tr><td>Mỗi lần tải file / sửa chính sách</td><td>Tính lại 3 sheet báo cáo, lưu vào chính file đó</td><td><span class="who auto">Tự động</span></td></tr>
+              <tr><td>Sau khi tải file mỗi ngày</td><td>Duyệt giao hàng ngoài giờ: hệ thống tick sẵn, chị bỏ tick dòng không tính ở mục <a href="#ngoai-gio">Ngoài giờ</a></td><td><span class="who manual">Người làm</span></td></tr>
               <tr><td>9h mỗi sáng</td><td>Gửi 8 mail dashboard cá nhân, CC quản lý</td><td><span class="who auto">Tự động</span></td></tr>
               <tr><td>9h ngày 5</td><td>Gửi mail tổng hợp xếp hạng cả đội tháng</td><td><span class="who auto">Tự động</span></td></tr>
             </tbody>
@@ -154,6 +179,79 @@
             <button class="primary" id="kqDownload" type="button">Tải file kết quả (.xlsx)</button>
             <a class="btn" href="https://github.com/NhungPham2606/BAO-CAO-GIAO-HANG/actions/workflows/tinh-lai.yml" target="_blank" rel="noopener">Lịch sử tính lại ↗</a>
           </div>
+        </div>
+      </section>
+
+      <section id="ngoai-gio" data-title="Ngoài giờ" hidden>
+        <div class="sec-head"><div class="sec-no">NG</div><div>
+          <h2>Giao hàng ngoài giờ <span class="who manual">Người duyệt</span></h2>
+          <p>Mỗi lần tải file lên, hệ thống lọc các lần trả check <b>sau mốc giờ</b> (T2–T6 sau 17:16, T7 sau 12:00) và tick sẵn những dòng nên tính. Chị chỉ cần bỏ tick dòng không tính rồi bấm <b>Đã duyệt ngày này</b>. Tick được lưu ngay trên hệ thống.</p>
+          <p>Đơn đã tick <b>không tính điểm trong giờ hành chính</b> ở báo cáo tỷ lệ tính công (từ T12/2026). Ngày chưa duyệt thì báo cáo tạm theo dòng tick sẵn; bấm duyệt xong hệ thống tự tính lại báo cáo (không gửi mail).</p>
+        </div></div>
+        <div class="need-connect" data-need-connect hidden>Chưa kết nối hệ thống — <a href="#cap-nhat">sang mục Cập nhật dữ liệu để kết nối</a> (làm 1 lần trên mỗi máy).</div>
+        <div id="ngCard" hidden>
+          <div class="card">
+            <div class="up-head">
+              <label class="kq-pick">File: <select id="ngFile"></select></label>
+              <span class="note" id="ngInfo"></span>
+              <button type="button" class="linkbtn" id="ngReload">Tải lại</button>
+            </div>
+            <div class="summary-row" id="ngTiles" style="margin-top:14px"></div>
+            <div class="ng-days" id="ngDays"></div>
+          </div>
+
+          <div class="card" id="ngDayCard" hidden>
+            <div class="up-head">
+              <h2 id="ngDayTitle"></h2>
+              <span class="note" id="ngSaveMsg" role="status"></span>
+            </div>
+            <div class="ng-bar">
+              <button type="button" class="primary" id="ngDuyet">✓ Đã duyệt ngày này</button>
+              <button type="button" class="btn" id="ngTheoDeXuat">Tick lại theo đề xuất</button>
+              <button type="button" class="btn" id="ngBoHet">Bỏ tick cả ngày</button>
+              <label class="ng-chk"><input type="checkbox" id="ngNgoaiDS"> Hiện cả người ngoài danh sách <span id="ngNgoaiDSn"></span></label>
+            </div>
+            <div class="table-scroll">
+              <table class="ledger ng-table"><thead><tr>
+                <th>Tính</th><th>Giờ trả check</th><th>Người giao</th><th>Tính cho</th><th>Mã đơn</th><th>Khách hàng</th><th>Địa điểm giao</th><th>Km</th><th>Xe</th><th>Trạng thái</th><th>Hỗ trợ</th><th>Ghi chú</th>
+              </tr></thead><tbody id="ngBody"></tbody><tfoot><tr id="ngFoot"></tr></tfoot></table>
+            </div>
+            <p class="note" style="margin-top:10px">Dòng mờ = hệ thống <b>không</b> tick sẵn (ô tô, không gặp khách, hoá đơn bệnh viện/công ty FB·BH) — vẫn tick được nếu chị thấy đúng. Cùng người, cùng ngày, cùng khách chỉ tính 1 lần.</p>
+          </div>
+
+          <div class="card">
+            <div class="up-head">
+              <h2><span class="step-no">Σ</span> Tổng hợp tháng theo nhân viên</h2>
+              <button type="button" class="primary" id="ngXuat">Tải bảng Ngoài giờ (.xlsx)</button>
+            </div>
+            <div class="table-wrap" style="margin-top:10px"><table class="ledger">
+              <thead><tr><th>Mã NV</th><th>Họ và tên</th><th>Số lần tính</th><th>≤ 2 km</th><th>≤ 5 km</th><th>&gt; 5 km</th><th>Tổng hỗ trợ</th></tr></thead>
+              <tbody id="ngSum"></tbody><tfoot><tr id="ngSumFoot"></tr></tfoot>
+            </table></div>
+            <p class="note" style="margin-top:8px">File tải về có cùng cột với sheet "Ngoài giờ" chị đang làm (ghi số, không ghi công thức): phần tổng theo nhân viên ở trên, chi tiết từng dòng đã tick ở dưới.</p>
+          </div>
+
+          <details class="card ng-cfg" id="ngCfgBox">
+            <summary><b>Cài đặt</b> — danh sách nhân viên được tính, mốc giờ, mức hỗ trợ</summary>
+            <div class="pol" style="margin-top:14px">
+              <div class="pol-grid">
+                <label>Mốc T2–T6 (trả check sau giờ này)<input type="time" step="1" id="ngMocThuong"></label>
+                <label>Mốc thứ 7<input type="time" step="1" id="ngMocThu7"></label>
+                <label>≤ 2 km (đ)<input type="number" step="1000" min="0" id="ngTien1"></label>
+                <label>≤ 5 km (đ)<input type="number" step="1000" min="0" id="ngTien2"></label>
+                <label>&gt; 5 km (đ)<input type="number" step="1000" min="0" id="ngTien3"></label>
+                <label>Không tick sẵn đơn có mã bắt đầu bằng<input type="text" id="ngBoMa" placeholder="FB, BH, PD"></label>
+              </div>
+              <label class="ng-chk" style="margin-top:10px"><input type="checkbox" id="ngChiXeMay"> Chỉ tick sẵn chuyến <b>xe máy</b></label><br>
+              <label class="ng-chk" style="margin-top:6px"><input type="checkbox" id="ngBuTru"> Đơn đã tick vẫn được dùng <b>bù trừ</b> khi thiếu định mức (như đơn ngoài giờ thường). Bỏ tick ô này = đơn đã tick loại hẳn khỏi tỷ lệ tính công.</label>
+              <label style="display:block;margin-top:12px">Nhân viên được tính ngoài giờ — mỗi dòng: <code>Mã NV  Họ và tên</code> (tên đúng như cột Người giao hàng)
+                <textarea id="ngNV" rows="10" style="width:100%;margin-top:6px" spellcheck="false"></textarea></label>
+              <div class="download-row">
+                <button type="button" class="primary" id="ngCfgSave">Lưu cài đặt</button>
+                <span class="note" id="ngCfgMsg"></span>
+              </div>
+            </div>
+          </details>
         </div>
       </section>
 
@@ -329,9 +427,10 @@
     <footer class="site-foot">Kho vận HCM · Trang nội bộ. Dữ liệu chỉ lưu trong kho riêng tư của Kho vận HCM trên GitHub.</footer>
   </div>
 </div>
-<script src="../assets/flows.js?v=20261205a"></script>
+<script src="../assets/flows.js?v=20261209a"></script>
 <script src="../assets/layout.js?v=20261205a"></script>
-<script src="app.js?v=20261202a"></script>
+<script src="app.js?v=20261209a"></script>
+<script src="ngoai-gio.js?v=20261209a"></script>
 <script>
 // Moi dau muc la 1 man hinh rieng, chon qua menu trai (#hash).
 (function () {

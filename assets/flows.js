@@ -28,6 +28,7 @@ window.KVH_MENU = [
       { ten: 'Chuẩn bị dữ liệu', href: 'bao-cao-giao-hang/#chuan-bi' },
       { ten: 'Cập nhật dữ liệu', href: 'bao-cao-giao-hang/#cap-nhat' },
       { ten: 'Kết quả tính', href: 'bao-cao-giao-hang/#ket-qua' },
+      { ten: 'Ngoài giờ', href: 'bao-cao-giao-hang/#ngoai-gio' },
       { ten: 'Gửi báo cáo', href: 'bao-cao-giao-hang/#gui-bao-cao' },
       { ten: 'Nhân viên & mail', href: 'bao-cao-giao-hang/#nhan-vien' },
       { ten: 'Xác nhận số liệu', href: 'bao-cao-giao-hang/#xac-nhan' },
