@@ -22,7 +22,7 @@
   const fold = s => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/gi, 'd').toLowerCase().replace(/\s+/g, ' ').trim();
   const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const money = n => Math.round(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
-  const km1 = n => (Math.round(n * 10) / 10).toString().replace('.', ',');
+  const km1 = n => (Math.round(n * 100) / 100).toString().replace('.', ',');   // 2 số lẻ: 5,01 km đã là mức > 5 km
 
   // ------------------------------------------------------------ thời gian: giây theo "giờ tường" (coi là UTC, không lệch múi giờ)
   function toSec(v) {
@@ -166,9 +166,9 @@
   // ------------------------------------------------------------ trạng thái
   let cfg = Object.assign({}, DEF_CFG), cfgSha = null;
   let raw = null, ky = null, rows = [], loadedFor = null, fileName = null, loading = false;
-  let store = { chon: {}, tinhCho: {}, duyet: {} }, storeSha = null, storePath = null, changes = [];
+  let store = { chon: {}, tinhCho: {}, duyet: {}, ghiChu: {} }, storeSha = null, storePath = null, changes = [];
   let curDay = null, tien = new Map(), daThuong = new Map();
-  const norm = d => ({ chon: {}, tinhCho: {}, duyet: {}, ...(d || {}) });
+  const norm = d => ({ chon: {}, tinhCho: {}, duyet: {}, ghiChu: {}, ...(d || {}) });
   const daChon = r => !r.khongTinh && (store.chon[r.key] !== undefined ? store.chon[r.key] === 1 : r.goiY);
   const tinhCho = r => (store.tinhCho[r.key] !== undefined ? store.tinhCho[r.key] : (r.nv ? r.nv.ma : ''));
   const isMoi = r => !!store.duyet[r.day] && store.chon[r.key] === undefined;
@@ -341,9 +341,10 @@
         <td><select data-cho>${opts(ma)}</select></td>
         <td>${r.maDon.split(/\s*,\s*/).map(esc).join('<br>')}</td><td>${esc(r.khach)}</td><td>${esc(r.diaChi)}</td>
         <td>${km1(r.km)}</td><td>${esc(r.xe)}</td><td>${esc(r.tt)}</td>
-        <td>${on && t ? money(t.tien) : ''}</td><td>${tags.join(' ')}</td></tr>`;
-    }).join('') || '<tr><td colspan="12" class="note" style="text-align:center;padding:18px">Không có dòng nào</td></tr>';
-    $('ngFoot').innerHTML = `<td colspan="10" style="text-align:left">Ngày ${vnDM(curDay)}: tính ${nOn}/${list.length} lần</td><td>${money(sOn)}</td><td></td>`;
+        <td>${on && t ? money(t.tien) : ''}</td><td>${tags.join(' ')}</td>
+        <td><input type="text" class="ng-gc" data-gc value="${esc(store.ghiChu[r.key] || '')}" title="${esc(store.ghiChu[r.key] || '')}" placeholder="Ghi chú…" maxlength="300" aria-label="Ghi chú"></td></tr>`;
+    }).join('') || '<tr><td colspan="13" class="note" style="text-align:center;padding:18px">Không có dòng nào</td></tr>';
+    $('ngFoot').innerHTML = `<td colspan="10" style="text-align:left">Ngày ${vnDM(curDay)}: tính ${nOn}/${list.length} lần</td><td>${money(sOn)}</td><td></td><td></td>`;
   }
   function tongTheoNV() {
     const by = new Map();
@@ -383,6 +384,12 @@
     if (!tr) return;
     const r = rows.find(x => x.key === tr.dataset.key);
     if (!r) return;
+    if (e.target.hasAttribute('data-gc')) {   // ghi chú: chỉ lưu, không vẽ lại (để con trỏ không nhảy)
+      const v = e.target.value.trim().replace(/\s+/g, ' ');
+      set('ghiChu', r.key, v || undefined);
+      scheduleSave();
+      return;
+    }
     if (e.target.hasAttribute('data-tick')) {
       const v = e.target.checked;
       set('chon', r.key, v === r.goiY && !store.duyet[r.day] ? undefined : (v ? 1 : 0));
@@ -393,6 +400,9 @@
       set('tinhCho', r.key, v === (r.nv ? r.nv.ma : '') ? undefined : v);
     } else return;
     scheduleSave(); render();
+  });
+  $('ngBody').addEventListener('keydown', e => {
+    if (e.key === 'Enter' && e.target.hasAttribute('data-gc')) { e.preventDefault(); e.target.blur(); }
   });
   const dayRows = () => rows.filter(r => r.day === curDay && visible(r));
   $('ngTheoDeXuat').addEventListener('click', () => {
@@ -603,7 +613,7 @@
       put(r, 13, x.diaChi); put(r, 14, x.km, null, '0.00'); put(r, 15, t.tien, null, '#,##0');
       if (x.nhan !== null && x.nhan !== undefined) put(r, 16, Math.max(0, Math.floor((x.tra - x.nhan) / 86400)));
       put(r, 17, x.xe); put(r, 18, x.giao);
-      put(r, 19, [t.trung ? 'Trùng khách trong ngày' : '', t.trungDon ? `Đơn đã thưởng lúc ${vnDM(t.trungDon.day)} ${hm(t.trungDon.tra)}` : '', ma && x.nv && ma !== x.nv.ma ? 'Đổi người tính' : ''].filter(Boolean).join('; '));
+      put(r, 19, [store.ghiChu[x.key] || '', t.trung ? 'Trùng khách trong ngày' : '', t.trungDon ? `Đơn đã thưởng lúc ${vnDM(t.trungDon.day)} ${hm(t.trungDon.tra)}` : '', ma && x.nv && ma !== x.nv.ma ? 'Đổi người tính' : ''].filter(Boolean).join('; '));
     });
     r++;
     put(r, 0, 'TỔNG CỘNG', T); for (let c = 1; c < 15; c++) put(r, c, '', T);
@@ -611,7 +621,7 @@
     put(r, 15, tong, T, '#,##0');
     ws['!ref'] = XL.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: maxR, c: 19 } });
     ws['!merges'] = merges;
-    ws['!cols'] = [6, 12, 24, 30, 40, 19, 19, 10, 12, 10, 9, 10, 8, 40, 8, 12, 9, 11, 22, 24].map(w => ({ wch: w }));
+    ws['!cols'] = [6, 12, 24, 30, 40, 19, 19, 10, 12, 10, 9, 10, 8, 40, 8, 12, 9, 11, 22, 45].map(w => ({ wch: w }));
     const wb = XL.utils.book_new();
     XL.utils.book_append_sheet(wb, ws, `Ngoài giờ T${+m}.${y}`);
     const out = XL.write(wb, { bookType: 'xlsx', type: 'array' });
