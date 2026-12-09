@@ -320,6 +320,60 @@
     return list;
   }
 
+  // chèn 1 nhân viên vào cuối nhóm (bộ phận) của họ trong danh sách; chưa có nhóm thì thêm cuối danh sách
+  function chenNV(R, r) {
+    const last = R.map(x => x.group).lastIndexOf(r.group);
+    R.splice(last >= 0 ? last + 1 : R.length, 0, r);
+    return R;
+  }
+  // "Nhận việc 19/10/2026" | "NhẬn việc 8.04.2025" | "Nhận việc 03/09/20" (ghi chú cuối dòng bảng chấm công) -> "YYYY-MM-DD"
+  function ngayNhanViec(s) {
+    const m = fold(s).match(/nhan\s*viec\D{0,3}(\d{1,2})\s*[\/.\-]\s*(\d{1,2})\s*[\/.\-]\s*(\d{2,4})/);
+    if (!m || +m[1] < 1 || +m[1] > 31 || +m[2] < 1 || +m[2] > 12) return '';
+    return `${m[3].length === 2 ? 2000 + +m[3] : +m[3]}-${pad2(m[2])}-${pad2(m[1])}`;
+  }
+  // Người có file KPIs trong kỳ nhưng chưa có trong danh sách (thường là nhân viên mới — file tổng hợp của người dùng chưa
+  // kịp thêm) -> tự thêm để có trong bảng thưởng. Chỉ thêm khi file có Mã NV và mã đó có trong bảng chấm công cùng tháng:
+  //   - Bộ phận + KV: lấy theo người trong danh sách cùng phòng ban + chức vụ trên chấm công (vd Kim Phượng "Văn phòng Cần Thơ ·
+  //     Nhân viên đơn hàng" = Thuý An -> Kế Toán - Cần Thơ, KTCT); không có ai cùng chức vụ thì theo người cùng phòng ban,
+  //     ưu tiên nhóm Kế toán nếu file là PDF "Báo cáo công việc" / chức vụ có chữ kế toán, đơn hàng.
+  //   - Loại theo ngày "Nhận việc" trên chấm công: nhận việc trong tháng của kỳ -> TV1 (tháng đầu, không thưởng);
+  //     tháng trước kỳ -> TV2 (thử việc từ tháng 2, có thưởng); sớm hơn hoặc không ghi ngày -> CT.
+  // cc: [{ma, ten, pb, cv, ghiChu}]; bo: các mã người dùng đã xóa khỏi danh sách kỳ này -> không tự thêm lại.
+  // Trả về { roster (bản mới), them: [các dòng đã thêm] }.
+  function nvTuFile(roster, files, cc, ky, bo) {
+    const R = (roster || []).slice(), them = [], ccMa = {};
+    (cc || []).forEach(r => { if (r && r.ma) ccMa[normMa(r.ma)] = r; });
+    const nk = s => fold(s).replace(/\s+/g, ' ').trim();
+    (files || []).forEach(f => {
+      const ma = normMa(f.ma);
+      if (!/^\d{6}$/.test(ma) || (bo || []).includes(ma) || matchFile(R, f)) return;
+      const c = ccMa[ma]; if (!c) return;
+      const goiY = f.loaiFile === 'pdf' || /ke\s*toan|don\s*hang/.test(nk(c.cv)) ? true : null; // true = nghiêng về nhóm Kế toán
+      const chon = (loc, canGoiY) => {
+        const dem = {};
+        R.forEach(e => { const x = ccMa[e.ma]; if (x && loc(x)) { const k = e.group + '\u0001' + e.kv; dem[k] = (dem[k] || 0) + 1; } });
+        let ks = Object.keys(dem);
+        const theoLoai = ks.filter(k => isKeToan(k.split('\u0001')[1]) === !!goiY);
+        if (canGoiY || theoLoai.length) ks = theoLoai;
+        const k = ks.sort((a, b) => dem[b] - dem[a])[0];
+        return k ? k.split('\u0001') : null;
+      };
+      const g = chon(x => nk(x.pb) === nk(c.pb) && nk(x.cv) === nk(c.cv), false) || chon(x => nk(x.pb) === nk(c.pb), true);
+      if (!g) return;
+      const nv = ngayNhanViec(c.ghiChu);
+      let loai = 'CT';
+      if (nv && /^\d{4}-\d{2}$/.test(ky || '')) {
+        const lech = (+ky.slice(0, 4) * 12 + +ky.slice(5, 7)) - (+nv.slice(0, 4) * 12 + +nv.slice(5, 7));
+        loai = lech <= 0 ? 'TV1' : lech === 1 ? 'TV2' : 'CT';
+      }
+      const ten = /[a-zà-ỹ]/.test(norm(f.ten)) ? norm(f.ten) : norm(c.ten) || norm(f.ten);
+      const r = { ma, ten, group: g[0], kv: g[1], loai, tuDong: { file: f.fileName, nhanViec: nv, pb: norm(c.pb), cv: norm(c.cv).replace(/\s+/g, ' ') } };
+      chenNV(R, r); them.push(r);
+    });
+    return { roster: R, them };
+  }
+
   function compute(roster, files, inputs, ky, phepCC, diMuon) {
     const byMa = {};
     (files || []).forEach(f => { const e = matchFile(roster, f); if (e) byMa[e.ma] = f; });
@@ -338,7 +392,7 @@
       const ts = tsTrongKy(e.ts, ky);
       if (ts) {
         const tsLyDo = `Nghỉ thai sản${e.ts.tu ? ' từ ' + ngayVN(e.ts.tu) : ''}${e.ts.den ? ' đến ' + ngayVN(e.ts.den) : ''} – không tính thưởng`;
-        return Object.assign({}, e, { nop, ts: true, file: f ? f.fileName : '', ban, tFile, tPhep, tKhac, tMuon, muonLan, muonNgay, muonCT, tru, conLai, pct: conLai / 1000, loai: 'TS', muc: 0, thuong: 0,
+        return Object.assign({}, e, { loaiHD: e.loai, nop, ts: true, file: f ? f.fileName : '', ban, tFile, tPhep, tKhac, tMuon, muonLan, muonNgay, muonCT, tru, conLai, pct: conLai / 1000, loai: 'TS', muc: 0, thuong: 0,
           lyDo: tsLyDo, phep: inp.phep || '', truKhac: inp.truKhac || '', lyDoKhac: inp.lyDo || '' });
       }
       const muc = tv1 ? 0 : bang[loai];
@@ -347,10 +401,10 @@
         num(inp.phep) ? `Nghỉ phép ${String(num(inp.phep)).replace('.', ',')} ngày${phepNgay ? ` (${phepNgay})` : ''} (${tPhep ? '-' + tPhep : 'không trừ'})` : '',
         tKhac ? `${norm(inp.lyDo) || 'Trừ khác'} (-${tKhac})` : norm(inp.lyDo), tv1 ? 'Thử việc tháng đầu – không tính thưởng' : '']
         .filter(Boolean).join('; ');
-      return Object.assign({}, e, { nop, ts: false, file: f ? f.fileName : '', fileLyDo: nop ? f.truLyDo || '' : '', tv1, ban, tFile, tPhep, tKhac, tMuon, muonLan, muonNgay, muonCT, tru, conLai, pct: conLai / 1000, loai, muc, thuong: muc, lyDo, phepNguon,
+      return Object.assign({}, e, { loaiHD: e.loai, nop, ts: false, file: f ? f.fileName : '', fileLyDo: nop ? f.truLyDo || '' : '', tv1, ban, tFile, tPhep, tKhac, tMuon, muonLan, muonNgay, muonCT, tru, conLai, pct: conLai / 1000, loai, muc, thuong: muc, lyDo, phepNguon,
         phep: inp.phep || '', truKhac: inp.truKhac || '', lyDoKhac: inp.lyDo || '' });
     });
   }
 
-  root.KPI = { RULES, parseRoster, parseKpiFile, parsePdfText, compute, tsTrongKy, matchFile, nameKey, parseDiMuonText, parseDiMuonSheet, gopDiMuon, mucDiMuon, suaDiemTongDiMuon, ganMaDiMuon, giongTen, DIEM_DI_MUON, isKeToan, truPhep, xepLoai, normMa };
+  root.KPI = { RULES, parseRoster, parseKpiFile, parsePdfText, compute, tsTrongKy, matchFile, nameKey, parseDiMuonText, parseDiMuonSheet, gopDiMuon, mucDiMuon, suaDiemTongDiMuon, ganMaDiMuon, giongTen, DIEM_DI_MUON, isKeToan, truPhep, xepLoai, normMa, nvTuFile, chenNV, ngayNhanViec, ngayVN };
 })(typeof self !== 'undefined' ? self : window);

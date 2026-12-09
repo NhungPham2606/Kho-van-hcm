@@ -22,6 +22,8 @@
   let sel = ''; try { sel = localStorage.getItem(LS_SEL) || ''; } catch (e) {}
   let token = ''; try { token = localStorage.getItem(TOKEN_KEY) || ''; } catch (e) {}
   const repoSha = {}, timers = {};
+  // có token: chỉ tự sửa dữ liệu (vd tự thêm NV từ file) sau khi đã lấy bản trên hệ thống về, kẻo đóng dấu bản cũ trên máy là mới nhất
+  let daPull = !token;
   let syncMsg = token ? 'Đang đồng bộ với hệ thống…' : 'Chưa kết nối hệ thống — dữ liệu chỉ lưu trên trình duyệt của máy này (kết nối ở Báo cáo giao hàng → Cập nhật dữ liệu).';
   const persist = () => { try { localStorage.setItem(LS_KEY, JSON.stringify(archive)); localStorage.setItem(LS_SEL, sel); } catch (e) {} };
   async function gh(path, opts = {}) {
@@ -42,7 +44,7 @@
         else save(k, 0); // bản trên máy mới hơn (lần lưu trước bị lỗi) -> đẩy lên
       }
       for (const k of Object.keys(archive)) if (!repoSha[k]) save(k, 0);
-      carryTs();
+      carryTs(); daPull = true;
       syncMsg = 'Đã đồng bộ với hệ thống — mở trên máy khác cũng thấy.'; persist(); renderAll();
     } catch (e) { syncMsg = 'Không đồng bộ được với hệ thống: ' + e.message + '. Dữ liệu vẫn lưu trên máy này.'; renderTop(); }
   }
@@ -118,9 +120,18 @@
     return out;
   }
   let ccInfo = '';
+  // người có file KPIs mà chưa có trong danh sách kỳ (nhân viên mới chưa có trong file tổng hợp) -> tự thêm theo bảng chấm công
+  function themTuFile(k) {
+    const e = archive[k]; if (!daPull || !e || !(e.files || []).length) return;
+    const sh = ccSheet(k); if (!sh || !sh.rows) return;
+    const cc = sh.rows.filter(r => r && r.t === 'nv').map(r => ({ ma: r.ma, ten: r.ten, pb: r.pb, cv: r.cv, ghiChu: (r.tail || []).map(x => x && typeof x.v === 'string' ? x.v : '').join(' ') }));
+    const kq = K.nvTuFile(e.roster || [], e.files, cc, k, e.khongTuThem || []);
+    if (kq.them.length) { e.roster = kq.roster; touch(k); }
+  }
+  const loaiChu = l => l === 'TV1' ? 'TV tháng đầu (không thưởng)' : l === 'TV2' ? 'TV từ tháng 2 (có thưởng)' : 'CT';
   function recompute() {
     const k = cur(); if (!k) { rows = null; return; }
-    pullCC(k);
+    pullCC(k); themTuFile(k);
     const pc = phepCC(k); const sh = ccSheet(k);
     ccInfo = sh ? `Ngày phép lấy tự động từ bảng chấm công "${sh.ten}" (${Object.keys(pc).length} người có phép) — gõ số khác vào ô để sửa tay, xóa trống để lấy lại số từ chấm công.` : `Chưa có bảng chấm công tháng ${kyLabel(k)} (trang Chấm Công) — nhập ngày phép tay.`;
     rows = K.compute(archive[k].roster || [], archive[k].files || [], archive[k].inputs || {}, k, pc, muonCua(k));
@@ -138,7 +149,7 @@
   function ensureKy(k) {
     if (archive[k]) return archive[k];
     const prev = kys().find(x => x < k) || kys()[0];
-    const roster = prev ? (archive[prev].roster || []).map(e => { const c = Object.assign({}, e, { loai: e.loai === 'TV1' ? 'TV2' : e.loai }, e.ts ? { ts: Object.assign({}, e.ts) } : {}); delete c.tsOff; return c; }) : [];
+    const roster = prev ? (archive[prev].roster || []).map(e => { const c = Object.assign({}, e, { loai: e.loai === 'TV1' ? 'TV2' : e.loai }, e.ts ? { ts: Object.assign({}, e.ts) } : {}); delete c.tsOff; delete c.tuDong; return c; }) : [];
     archive[k] = { roster, files: [], inputs: {} };
     return archive[k];
   }
@@ -196,6 +207,12 @@
     $('tkBanner').innerHTML = `✓ Kỳ <b>${kyLabel(k)}</b> · ${rows.length} nhân viên${nts ? ` (${nts} nghỉ thai sản)` : ''} · ${(e.files || []).length} file KPIs đã nạp · ${nop}/${lam.length} người đã nộp`;
     const seen = {}, dup = rows.filter(r => (seen[r.ma] = (seen[r.ma] || 0) + 1) === 2);
     if (dup.length) $('tkBanner').innerHTML += `<div class="tk-err" style="margin-top:6px">⚠ Mã NV bị trùng trong danh sách (sẽ tính thưởng 2 lần): ${dup.map(r => `${esc(r.ma)} ${esc(r.ten)}`).join(', ')} — vào tab "Danh sách NV" xóa dòng thừa.</div>`;
+    // người được tự thêm từ file KPIs (chưa có trong file tổng hợp) — báo đến khi bấm "Đã kiểm tra"
+    const tdMoi = (e.roster || []).filter(x => x.tuDong && !x.tuDong.xem);
+    if (tdMoi.length) $('tkBanner').innerHTML += `<div class="tk-okmsg" style="margin-top:6px">ℹ Đã <b>tự thêm vào bảng thưởng</b> ${tdMoi.length} người có file KPIs nhưng chưa có trong file tổng hợp (bộ phận, KV lấy theo người cùng chức vụ trên bảng chấm công): ${tdMoi.map(x => `<b>${esc(x.ten)}</b> (${esc(x.ma)}) → ${esc(x.group)} · ${esc(x.kv)} · ${loaiChu(x.loai)}${x.tuDong.nhanViec ? `, nhận việc ${K.ngayVN(x.tuDong.nhanViec)}` : ''}`).join('; ')}. Sai bộ phận / loại thì sửa ở tab <a href="#danh-sach">Danh sách NV</a>. <button type="button" class="b sm" data-tdxem="1">Đã kiểm tra</button></div>`;
+    // file đã nạp mà không khớp ai -> điểm KHÔNG vào bảng thưởng: báo ngay ở đây (trước chỉ báo trong tab File KPIs)
+    const un = (e.files || []).filter(f => !K.matchFile(e.roster || [], f));
+    if (un.length) $('tkBanner').innerHTML += `<div class="tk-err" style="margin-top:6px">⚠ ${un.length} file KPIs chưa khớp nhân viên nào nên <b>chưa vào bảng thưởng</b>: ${un.map(f => `${esc(f.fileName)}${f.ten || f.ma ? ` (${esc([f.ten, f.ma].filter(Boolean).join(' – '))})` : ''}`).join('; ')} — vào tab <a href="#file-kpi">File KPIs đã nạp</a> bấm "+ Thêm vào danh sách", hoặc Xóa nếu nạp nhầm.</div>`;
     $('tkSync').textContent = syncMsg;
   }
   function renderStats() {
@@ -216,14 +233,14 @@
       if (r.group !== g) { g = r.group; html += `<tr class="grp"><td colspan="18">${esc(g || '(chưa có bộ phận)')}</td></tr>`; }
       stt++;
       const tsO = archiveTs(r.ma) || {};
-      html += `<tr class="${r.ts ? 'tsan' : r.nop ? '' : 'nonop'}" data-ma="${esc(r.ma)}"><td class="r">${stt}</td><td>${esc(r.ma)}</td><td class="name">${esc(r.ten)}${r.ts ? ' <span class="src">(nghỉ thai sản)</span>' : r.nop ? '' : ' <span class="src">(chưa nộp)</span>'}</td>
+      html += `<tr class="${r.ts ? 'tsan' : r.nop ? '' : 'nonop'}" data-ma="${esc(r.ma)}"><td class="r">${stt}</td><td>${esc(r.ma)}</td><td class="name">${esc(r.ten)}${r.ts ? ' <span class="src">(nghỉ thai sản)</span>' : r.nop ? '' : ' <span class="src">(chưa nộp)</span>'}${r.tuDong ? ` <span class="src" title="Chưa có trong file tổng hợp — tự thêm từ file &quot;${esc(r.tuDong.file)}&quot;">(tự thêm)</span>` : ''}</td>
         <td class="r">${r.nop ? fmtD(r.ban) : ''}</td><td class="r">${fmtD(r.tFile)}</td>
         <td class="r"><input class="cell${r.phepNguon === 'cc' ? ' cc' : ''}" type="number" min="0" step="0.5" data-f="phep" value="${esc(r.phep)}" title="${r.phepNguon === 'cc' ? 'Lấy từ bảng chấm công — gõ số khác để sửa tay' : 'Số ngày nghỉ phép'}"></td>
         <td class="r"><input class="cell" type="number" min="0" step="1" data-f="truKhac" value="${esc(r.truKhac)}" title="Điểm trừ khác"></td>
         <td class="r"${r.tMuon ? ` title="Đi muộn ${r.muonLan} lần — ${esc(r.muonCT || r.muonNgay)} — sửa ở tab Trừ điểm đi muộn"` : ''}>${r.tMuon ? `<a href="#di-muon" class="muon">${fmtD(r.tMuon)}</a><div class="src">${r.muonLan} lần</div>` : ''}</td>
         <td class="r bold">${fmtD(r.tru)}</td><td class="r bold">${r.nop ? fmtD(r.conLai) : 0}</td><td class="r">${r.nop ? (r.pct * 100).toFixed(1).replace('.', ',') + '%' : '0%'}</td>
         <td><span class="xl ${r.loai}">${r.loai}</span></td><td class="r">${vnd(r.muc)}</td><td class="r money">${vnd(r.thuong)}</td>
-        <td>${r.loai === 'TV1' ? 'TV' : r.loai === 'TV2' ? 'TV' : 'CT'}${r.loai === 'TV1' ? ' <span class="src">tháng đầu</span>' : ''}</td><td class="kv-badge">${esc(r.kv)}</td>
+        <td>${r.loaiHD === 'TV1' || r.loaiHD === 'TV2' ? 'TV' : 'CT'}${r.loaiHD === 'TV1' ? ' <span class="src">tháng đầu</span>' : r.loaiHD === 'TV2' ? ' <span class="src">từ tháng 2</span>' : ''}</td><td class="kv-badge">${esc(r.kv)}</td>
         <td class="ts-cell"><label class="ts-chk"><input type="checkbox" data-ts="on"${tsO.on ? ' checked' : ''}> Nghỉ TS</label>${tsO.on ? `
           <span class="ts-d">từ <input class="cell d" type="date" data-ts="tu" value="${esc(tsO.tu || '')}"></span><span class="ts-d">đến <input class="cell d" type="date" data-ts="den" value="${esc(tsO.den || '')}" title="Ngày đi làm lại — bỏ trống nếu chưa biết"></span>` : ''}</td>
         <td><input class="cell txt" type="text" data-f="lyDo" value="${esc(r.lyDoKhac)}" placeholder="${r.ts ? 'Nghỉ thai sản – không tính thưởng' : 'Lý do trừ khác…'}" title="${esc(r.lyDo)}"></td></tr>`;
@@ -271,7 +288,7 @@
     const e = archive[cur()], R = e.roster || [];
     $('groupList').innerHTML = groupsOf(R).map(g => `<option value="${esc(g)}">`).join('');
     $('kvList').innerHTML = [...new Set(R.map(r => r.kv).filter(Boolean))].map(v => `<option value="${esc(v)}">`).join('');
-    $('rosterBody').innerHTML = R.length ? R.map((r, i) => `<tr><td>${esc(r.group)}</td><td>${esc(r.ma)}</td><td>${esc(r.ten)}</td><td>${esc(r.kv)}</td><td>${K.isKeToan(r.kv) ? 'Kế toán' : 'Kho/GH/LX'}</td>
+    $('rosterBody').innerHTML = R.length ? R.map((r, i) => `<tr><td>${esc(r.group)}</td><td>${esc(r.ma)}</td><td>${esc(r.ten)}${r.tuDong ? ` <span class="src" title="Tự thêm từ file &quot;${esc(r.tuDong.file)}&quot; theo chấm công: ${esc(r.tuDong.pb)} · ${esc(r.tuDong.cv)}${r.tuDong.nhanViec ? ' · nhận việc ' + K.ngayVN(r.tuDong.nhanViec) : ''}">(tự thêm từ file KPIs)</span>` : ''}</td><td>${esc(r.kv)}</td><td>${K.isKeToan(r.kv) ? 'Kế toán' : 'Kho/GH/LX'}</td>
       <td><select class="cell" data-loai="${i}"><option value="CT"${r.loai === 'CT' ? ' selected' : ''}>CT – Chính thức</option><option value="TV1"${r.loai === 'TV1' ? ' selected' : ''}>TV – tháng đầu (không thưởng)</option><option value="TV2"${r.loai === 'TV2' ? ' selected' : ''}>TV – từ tháng 2</option></select></td>
       <td><button class="b sm del" type="button" data-rmnv="${i}">Xóa</button></td></tr>`).join('')
       : '<tr><td colspan="7" style="text-align:center;color:#9ca3af;padding:20px">Chưa có nhân viên</td></tr>';
@@ -302,14 +319,19 @@
   $('fGroup').addEventListener('change', refilter);
   $('fSearch').addEventListener('input', refilter);
   document.addEventListener('click', e => {
-    const t = e.target.closest('[data-ky],[data-rmfile],[data-rmnv],[data-addfrom]'); if (!t) return;
+    const t = e.target.closest('[data-ky],[data-rmfile],[data-rmnv],[data-addfrom],[data-tdxem]'); if (!t) return;
     const k = cur();
     if (t.dataset.ky) { sel = t.dataset.ky; persist(); renderAll(); return; }
+    if (t.dataset.tdxem) { (archive[k].roster || []).forEach(x => { if (x.tuDong) x.tuDong.xem = true; }); touch(k); renderAll(); return; }
     if (t.dataset.rmfile) { archive[k].files = archive[k].files.filter(f => f.fileName !== t.dataset.rmfile); touch(k); renderAll(); return; }
     if (t.dataset.rmnv !== undefined) {
       const r = archive[k].roster[+t.dataset.rmnv];
       if (!confirm(`Xóa ${r.ten} (${r.ma}) khỏi danh sách kỳ ${kyLabel(k)}?`)) return;
-      archive[k].roster.splice(+t.dataset.rmnv, 1); touch(k); renderAll(); return;
+      archive[k].roster.splice(+t.dataset.rmnv, 1);
+      // người này có file KPIs -> ghi nhớ để không tự thêm lại từ file
+      const maFile = (archive[k].files || []).filter(f => K.matchFile([r], f)).map(f => K.normMa(f.ma)).filter(Boolean);
+      if (maFile.length) archive[k].khongTuThem = [...new Set([...(archive[k].khongTuThem || []), r.ma, ...maFile])];
+      touch(k); renderAll(); return;
     }
     if (t.dataset.addfrom) {
       const f = archive[k].files.find(x => x.fileName === t.dataset.addfrom); if (!f) return;
@@ -357,8 +379,8 @@
     if (!r.group || !r.ma || !r.ten || !r.kv) { msg($('nMsg'), 'Nhập đủ Bộ phận, Mã NV, Họ và tên, KV.'); return; }
     if ((archive[k].roster || []).some(x => x.ma === r.ma)) { msg($('nMsg'), `Mã NV ${esc(r.ma)} đã có trong danh sách.`); return; }
     const R = archive[k].roster = archive[k].roster || [];
-    const last = R.map(x => x.group).lastIndexOf(r.group);
-    R.splice(last >= 0 ? last + 1 : R.length, 0, r);
+    K.chenNV(R, r);
+    if (archive[k].khongTuThem) archive[k].khongTuThem = archive[k].khongTuThem.filter(m => m !== r.ma);
     ['nMa', 'nTen'].forEach(id => { $(id).value = ''; });
     msg($('nMsg'), `Đã thêm ${esc(r.ten)} vào "${esc(r.group)}".`, true); setTimeout(() => msg($('nMsg'), ''), 5000);
     touch(k); renderAll();
@@ -441,6 +463,8 @@
       // file tổng hợp không chứa dấu nghỉ thai sản -> giữ lại dấu đã tick của kỳ này, còn lại carryTs lấy từ kỳ trước
       const cu = {}; (e.roster || []).forEach(x => { cu[x.ma] = x; });
       r.list.forEach(x => { const o = cu[x.ma]; if (o && o.ts) x.ts = o.ts; if (o && o.tsOff) x.tsOff = true; });
+      // người đã tự thêm từ file KPIs mà file tổng hợp vẫn chưa có -> giữ lại (kể cả Loại đã sửa tay)
+      (e.roster || []).filter(x => x.tuDong && !r.list.some(y => y.ma === x.ma)).forEach(x => K.chenNV(r.list, x));
       e.roster = r.list; sel = k; touch(k); carryTs(); startOpen = true; renderAll();
       const nts = r.list.filter(x => K.tsTrongKy(x.ts, k)).length;
       const thongBao = `Đã nạp ${r.list.length} nhân viên từ "${esc(file.name)}"${r.thang ? ` (T${r.thang}/${r.nam})` : ''} làm danh sách cho kỳ <b>${kyLabel(k)}</b>${nts ? `, giữ dấu nghỉ thai sản của ${nts} người` : ''}. Giờ kéo thả các file KPIs của kỳ này vào ô ②.`;
