@@ -23,7 +23,7 @@
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   const msg = (el, html, kind) => { el.innerHTML = html ? `<div class="${kind === 'ok' ? 'tk-okmsg' : kind === 'info' ? 'tk-info' : 'tk-err'}">${html}</div>` : ''; };
 
-  const LOAI_MD = ['Tổng hợp KPIs', 'Ngoài giờ', 'Thưởng bốc hàng', 'Thưởng kho', 'Thưởng sàn', 'Thưởng giao hàng', 'Thưởng khác', 'Chấm công', 'Bảng lương', 'Khác'];
+  const LOAI_MD = ['Tổng hợp KPIs', 'Ngoài giờ', 'Thưởng bốc hàng', 'Thưởng kho', 'Thưởng sàn', 'Thưởng giao hàng', 'Thưởng khác', 'Chấm công', 'Bếp ăn', 'Bảng lương', 'Khác'];
   const CD_MD = {
     to: [], cc: [], replyTo: [],
     tenNguoiGui: 'Phạm Thị Nhung – Kho vận CN.HCM',
@@ -39,6 +39,7 @@
     if (/ngoai gio|tang ca| ot /.test(s)) return co('Ngoài giờ') || 'Khác';
     if (/boc hang| boc |nhap hang/.test(s)) return co('Thưởng bốc hàng') || 'Khác';
     if (/kpi/.test(s)) return co('Tổng hợp KPIs') || 'Khác';
+    if (/cham an|an trua|bep an|suat an/.test(s)) return co('Bếp ăn') || 'Khác';
     if (/cham cong| bcc /.test(s)) return co('Chấm công') || 'Khác';
     if (/ san /.test(s)) return co('Thưởng sàn') || 'Khác';
     if (/giao hang| gh /.test(s)) return co('Thưởng giao hàng') || 'Khác';
