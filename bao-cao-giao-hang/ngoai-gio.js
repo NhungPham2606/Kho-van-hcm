@@ -11,6 +11,10 @@
 // gõ một lần, khách đó xuất hiện ở ngày/tháng nào cũng tự hiện lại.
 // Bấm "Đã duyệt" = chụp lại số liệu của ngày (store.chot); lần nạp file sau mà lệch (mất dòng, dòng mới,
 // đổi người giao / khách / mã đơn / mức km / Không gặp) thì ghi vào store.canhBao và hiện cảnh báo.
+// Mail xác nhận: mỗi người có chuyến được tính trong ngày nhận 1 mail (bảng chuyến + tiền) có nút Đúng / Sai.
+// Web đặt lệnh ngoai-gio/gui/<id>.json -> workflow gui-mail-ngoai-gio.yml gửi, kết quả ở ngoai-gio/da-gui/<id>.json;
+// thư trả lời được đọc vào ngoai-gio/xac-nhan.json (gui[ma][ngay], phan_hoi[]). Email: cau-hinh.json nhanVien[].email,
+// thiếu thì lấy theo mã NV ở auto_mail/config.json (danh sách mail báo cáo giao hàng).
 (function () {
   'use strict';
   const $ = id => document.getElementById(id);
@@ -18,6 +22,9 @@
   const B = () => window.KVH_BCGH;
   const CFG_PATH = 'ngoai-gio/cau-hinh.json';
   const GC_PATH = 'ngoai-gio/ghi-chu-khach.json';
+  const XN_PATH = 'ngoai-gio/xac-nhan.json';
+  const MAILCFG_PATH = 'auto_mail/config.json';
+  const EMAIL_RE = /^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/;
   const DEF_CFG = {
     nhanVien: [], mocThuong: '17:16:00', mocThu7: '12:00:00',
     mucHoTro: [{ denKm: 2, tien: 20000 }, { denKm: 5, tien: 30000 }, { denKm: null, tien: 50000 }],
@@ -414,7 +421,7 @@
     $('ngInfo').textContent = 'Đang đọc file…';
     $('ngDayCard').hidden = true;
     try {
-      const [wbr, c, g] = await Promise.all([readWorkbook(name), getJson(CFG_PATH), getJson(GC_PATH)]);
+      const [wbr, c, g] = await Promise.all([readWorkbook(name), getJson(CFG_PATH), getJson(GC_PATH), taiXacNhan(), taiMailCty()]);
       cfg = Object.assign({}, DEF_CFG, c.data || {}); cfgSha = c.sha;
       gcKhach = g.data || {}; gcSha = g.sha;
       raw = wbr.rows;
@@ -430,6 +437,7 @@
       if (!curDay || curDay.slice(0, 7) !== ky) curDay = null;
       fillCfg();
       render();
+      tiepTucCho();
       if (!cfg.nhanVien.length) { $('ngCfgBox').open = true; $('ngCfgMsg').textContent = 'Chưa có danh sách nhân viên được tính — nhập rồi bấm Lưu cài đặt.'; }
     } catch (e) {
       loadedFor = null;
@@ -457,8 +465,8 @@
     const canhNgay = new Set(canhChuaXem().map(c => c.day));
     $('ngDays').innerHTML = days.map(d => {
       const list = inDS.filter(r => r.day === d), chon = list.filter(daChon).length, moi = list.some(isMoi);
-      const canh = canhNgay.has(d);
-      return `<button type="button" class="ng-day${store.duyet[d] ? ' done' : ''}${moi ? ' moi' : ''}${canh ? ' canh' : ''}${d === curDay ? ' cur' : ''}" data-day="${d}" title="${store.duyet[d] ? 'Đã duyệt ' + esc(store.duyet[d]) : 'Chưa duyệt'}${moi ? ' · có dòng mới sau khi duyệt' : ''}">${store.duyet[d] ? '✓ ' : ''}${vnDM(d)}<small>${thuOf(d)} · ${chon}/${list.length}</small></button>`;
+      const canh = canhNgay.has(d), xn = xnNgay(d);
+      return `<button type="button" class="ng-day${store.duyet[d] ? ' done' : ''}${moi ? ' moi' : ''}${canh ? ' canh' : ''}${d === curDay ? ' cur' : ''}" data-day="${d}" title="${store.duyet[d] ? 'Đã duyệt ' + esc(store.duyet[d]) : 'Chưa duyệt'}${moi ? ' · có dòng mới sau khi duyệt' : ''}${xn ? ' · ' + xn.title : ''}">${store.duyet[d] ? '✓ ' : ''}${vnDM(d)}<small>${thuOf(d)} · ${chon}/${list.length}${xn ? ` <span class="xn-${xn.cls}">${xn.icon}</span>` : ''}</small></button>`;
     }).join('') || '<span class="note">Chưa có lần trả check ngoài giờ nào trong tháng.</span>';
     renderDay();
     renderSum();
@@ -500,6 +508,7 @@
         <td><input type="text" class="ng-gc" data-gc value="${esc(ghiChuOf(r))}" title="${esc(ghiChuOf(r))}" placeholder="Ghi chú…" maxlength="300" aria-label="Ghi chú"></td></tr>`;
     }).join('') || '<tr><td colspan="13" class="note" style="text-align:center;padding:18px">Không có dòng nào</td></tr>';
     $('ngFoot').innerHTML = `<td colspan="10" style="text-align:left">Ngày ${vnDM(curDay)}: tính ${nOn}/${list.length} lần</td><td>${money(sOn)}</td><td></td><td></td>`;
+    renderXn();
   }
   function tongTheoNV() {
     const by = new Map();
@@ -518,10 +527,12 @@
     const list = tongTheoNV();
     const trongDS = new Set(cfg.nhanVien.map(n => n.ma));
     $('ngSum').innerHTML = list.map(o => `<tr><td>${esc(o.ma)}</td><td>${esc(o.ten)}</td><td>${o.lan}</td><td>${o.t1}</td><td>${o.t2}</td><td>${o.t3}</td><td><b>${money(o.tien)}</b></td>
+      <td>${o.ma && trongDS.has(o.ma) ? `<input type="email" class="ng-em" data-email="${esc(o.ma)}" value="${esc(emailOf(o.ma))}" placeholder="email…" title="${esc(emailNguon(o.ma))}" autocomplete="off" spellcheck="false">` : ''}</td>
+      <td>${o.ma ? xnThang(o.ma) : ''}</td>
       <td>${o.ma && trongDS.has(o.ma) ? `<button type="button" class="ng-bo" data-bo="${esc(o.ma)}" title="Bỏ khỏi danh sách được tính">Bỏ</button>` : ''}</td></tr>`).join('')
-      || '<tr><td colspan="8" class="note" style="text-align:center;padding:18px">Chưa có nhân viên</td></tr>';
+      || '<tr><td colspan="10" class="note" style="text-align:center;padding:18px">Chưa có nhân viên</td></tr>';
     const s = k => list.reduce((a, o) => a + o[k], 0);
-    $('ngSumFoot').innerHTML = `<td colspan="2">Tổng cộng</td><td>${s('lan')}</td><td>${s('t1')}</td><td>${s('t2')}</td><td>${s('t3')}</td><td>${money(s('tien'))}</td><td></td>`;
+    $('ngSumFoot').innerHTML = `<td colspan="2">Tổng cộng</td><td>${s('lan')}</td><td>${s('t1')}</td><td>${s('t2')}</td><td>${s('t3')}</td><td>${money(s('tien'))}</td><td></td><td></td><td></td>`;
     goiYTen();
   }
 
@@ -591,6 +602,7 @@
       rows.filter(r => r.day === curDay).forEach(r => set('chon', r.key, daChon(r) ? 1 : 0));
       chupNgay(curDay);   // mốc để so khi nạp file sau
       set('duyet', curDay, nowText());
+      if (cfg.tuGuiXacNhan) guiXacNhan(curDay, { tuDong: true });
       const days = [...new Set(rows.filter(r => r.nv).map(r => r.day))].sort();
       const next = days.find(d => d > curDay && !store.duyet[d]) || days.find(d => !store.duyet[d]);
       if (next) curDay = next;
@@ -608,10 +620,12 @@
     $('ngBoMa').value = (cfg.boMaDon || []).join(', ');
     $('ngChiXeMay').checked = !!cfg.chiXeMay;
     $('ngBuTru').checked = cfg.donDaTickDuocBuTru === true;
-    $('ngNV').value = cfg.nhanVien.map(n => `${n.ma}\t${n.ten}`).join('\n');
+    $('ngNV').value = cfg.nhanVien.map(n => `${n.ma}\t${n.ten}${n.email ? '\t' + n.email : ''}`).join('\n');
+    $('ngCcXn').value = ccXn().join(', ');
+    $('ngTuGui').checked = !!cfg.tuGuiXacNhan;
   }
   // ghi cau-hinh.json (thử lại 1 lần nếu máy khác vừa lưu), rồi tính lại đề xuất + báo cáo
-  async function luuCfg(next) {
+  async function luuCfg(next, tinhLai = true) {
     try { cfgSha = await putJson(CFG_PATH, next, cfgSha, 'Ngoai gio: cap nhat cai dat (tu web)'); }
     catch (e) {
       if (e.status !== 409 && e.status !== 422) throw e;
@@ -621,7 +635,7 @@
     cfg = next;
     fillCfg();
     if (raw) { rows = buildRows(raw, ky, cfg); render(); }
-    henTinhLai();
+    if (tinhLai) henTinhLai();
   }
 
   // ------------------------------------------------------------ thêm / bỏ nhân viên
@@ -700,8 +714,8 @@
     const msg = $('ngCfgMsg');
     const nv = [], bad = [];
     $('ngNV').value.split('\n').map(s => s.trim()).filter(Boolean).forEach(line => {
-      const m = line.match(/^(\d{3,8})[\s,;|-]+(.+)$/);
-      if (m) nv.push({ ma: m[1], ten: m[2].trim().replace(/\s+/g, ' ') }); else bad.push(line);
+      const m = line.match(/^(\d{3,8})[\s,;|-]+(.+?)(?:[\s,;|]+([^\s@,;|]+@[^\s@,;|]+\.[^\s@,;|]+))?$/);
+      if (m) nv.push(Object.assign({ ma: m[1], ten: m[2].trim().replace(/\s+/g, ' ') }, m[3] ? { email: m[3] } : {})); else bad.push(line);
     });
     if (bad.length) { msg.textContent = 'Dòng chưa đúng dạng "Mã NV  Họ tên": ' + bad.slice(0, 3).join(' · '); return; }
     const sec = v => /^\d{1,2}:\d{2}(:\d{2})?$/.test(v) ? (v.length === 5 ? v + ':00' : v) : null;
@@ -709,11 +723,15 @@
     if (!m1 || !m7) { msg.textContent = 'Mốc giờ chưa đúng.'; return; }
     const tiers = [Number($('ngTien1').value), Number($('ngTien2').value), Number($('ngTien3').value)];
     if (tiers.some(v => !(v >= 0))) { msg.textContent = 'Mức hỗ trợ phải là số.'; return; }
+    const cc = $('ngCcXn').value.split(/[,;\s]+/).map(x => x.trim()).filter(Boolean);
+    const ccSai = cc.filter(x => !EMAIL_RE.test(x));
+    if (ccSai.length) { msg.textContent = 'Email CC chưa đúng: ' + ccSai.join(', '); return; }
     const next = Object.assign({}, cfg, {
       nhanVien: nv, mocThuong: m1, mocThu7: m7,
       mucHoTro: [{ denKm: 2, tien: tiers[0] }, { denKm: 5, tien: tiers[1] }, { denKm: null, tien: tiers[2] }],
       boMaDon: $('ngBoMa').value.split(/[,;\s]+/).map(s => s.trim().toUpperCase()).filter(Boolean),
       chiXeMay: $('ngChiXeMay').checked, donDaTickDuocBuTru: $('ngBuTru').checked,
+      ccXacNhan: cc,
     });
     msg.textContent = '⏳ Đang lưu…';
     try {
@@ -721,6 +739,230 @@
       msg.textContent = `✓ Đã lưu: ${nv.length} nhân viên. Đề xuất đã tính lại theo cài đặt mới.`;
     } catch (e) { msg.textContent = '❌ Lưu thất bại: ' + e.message; }
   });
+
+  // ------------------------------------------------------------ mail xác nhận với nhân viên
+  let xacNhan = { gui: {}, phan_hoi: [] }, mailCty = {}, mailThu = '';
+  const XN_CHO_KEY = 'kvh_ng_xn_cho';
+  const dangGui = {};   // ngày -> đang chờ hệ thống gửi (khoá nút, tránh gửi 2 lần)
+  async function taiXacNhan() {
+    try { const x = await getJson(XN_PATH); xacNhan = Object.assign({ gui: {}, phan_hoi: [] }, x.data || {}); }
+    catch (e) { /* chưa có file: chưa gửi lần nào */ }
+  }
+  async function taiMailCty() {
+    try {
+      const x = await getJson(MAILCFG_PATH), c = x.data || {};
+      mailCty = {}; (c.nhan_vien || []).forEach(n => { if (n.maNV && n.email) mailCty[String(n.maNV).trim()] = String(n.email).trim(); });
+      mailThu = c.test_recipient || '';
+    } catch (e) { /* không đọc được: chỉ dùng email nhập ở đây */ }
+  }
+  const nvOf = ma => cfg.nhanVien.find(n => n.ma === ma);
+  const emailOf = ma => ((nvOf(ma) || {}).email || mailCty[ma] || '').trim();
+  const emailNguon = ma => (nvOf(ma) || {}).email ? 'Email nhận mail xác nhận ngoài giờ' : mailCty[ma] ? 'Lấy từ danh sách mail báo cáo giao hàng — sửa ở đây nếu muốn dùng email khác' : 'Chưa có email — nhập để gửi được mail xác nhận';
+  const ccXn = () => Array.isArray(cfg.ccXacNhan) ? cfg.ccXacNhan : (mailThu ? [mailThu] : []);
+  const mocNgay = d => mocText(new Date(d + 'T00:00:00Z').getUTCDay() === 6 ? cfg.mocThu7 : cfg.mocThuong);
+  // các chuyến được tính của từng người trong ngày d (đúng như bảng đang thấy)
+  function goiNgay(d) {
+    tinhTien();
+    const by = new Map();
+    rows.filter(r => r.day === d && daChon(r)).forEach(r => {
+      const ma = tinhCho(r);
+      if (!ma) return;   // ngoài danh sách: không gửi
+      if (!by.has(ma)) by.set(ma, []);
+      by.get(ma).push(r);
+    });
+    const order = new Map(cfg.nhanVien.map((n, i) => [n.ma, i]));
+    return [...by].sort((a, b) => (order.get(a[0]) ?? 999) - (order.get(b[0]) ?? 999)).map(([ma, list]) => {
+      const chuyen = list.sort((a, b) => a.tra - b.tra).map(r => {
+        const t = tien.get(r.key) || { tien: 0 };
+        return {
+          tra: hm(r.tra), maDon: r.maDon, khach: r.khach, diaChi: r.diaChi, km: Math.round(r.km * 100) / 100, tien: t.tien,
+          ghiChu: ghiChuOf(r),
+          lyDo0: t.trungDon ? `Đơn đã tính lúc ${vnDM(t.trungDon.day)} ${hm(t.trungDon.tra)}` : t.trung ? 'Cùng khách trong ngày — tính 1 lần' : '',
+        };
+      });
+      return { ma, ten: tenOf(ma) || ma, email: emailOf(ma), moc: mocNgay(d), chuyen, tong: chuyen.reduce((s, c) => s + c.tien, 0) };
+    });
+  }
+  const chuKy = list => JSON.stringify((list || []).map(c => [c.tra, c.maDon, c.km, c.tien]));
+  const daGuiOf = (ma, d) => ((xacNhan.gui || {})[ma] || {})[d] || null;
+  // trạng thái 1 người / 1 ngày: null = chưa gửi; loai DUNG | SAI | CHO (chỉ tính trả lời sau lần gửi gần nhất)
+  function xnOf(ma, d) {
+    const g = daGuiOf(ma, d);
+    if (!g) return null;
+    const sau = String(g.luc || '').slice(0, 16);
+    const ph = (xacNhan.phan_hoi || []).filter(p => p.ma === ma && p.ngay === d && String(p.luc) >= sau)
+      .sort((a, b) => (a.luc < b.luc ? -1 : 1)).pop() || null;
+    return { g, ph, loai: ph ? ph.loai : 'CHO' };
+  }
+  const canGui = (p, d) => { const g = daGuiOf(p.ma, d); return !g || chuKy(g.chuyen) !== chuKy(p.chuyen); };
+  const gioCua = luc => String(luc || '').slice(11, 16);
+  const ngayGio = luc => luc ? `${String(luc).slice(8, 10)}/${String(luc).slice(5, 7)} ${gioCua(luc)}` : '';
+  function xnNgay(d) {
+    const ma = Object.keys(xacNhan.gui || {}).filter(m => (xacNhan.gui[m] || {})[d]);
+    if (!ma.length) return null;
+    const st = ma.map(m => xnOf(m, d).loai), n = k => st.filter(x => x === k).length;
+    if (n('SAI')) return { cls: 'sai', icon: '✗', title: `${n('SAI')} người báo sai` };
+    if (n('CHO')) return { cls: 'cho', icon: '✉', title: `mail xác nhận: ${n('DUNG')}/${st.length} người đã xác nhận đúng` };
+    return { cls: 'ok', icon: '✉✓', title: `cả ${st.length} người đã xác nhận đúng` };
+  }
+  function xnThang(ma) {
+    const ngs = Object.keys((xacNhan.gui || {})[ma] || {}).filter(d => d.slice(0, 7) === ky);
+    if (!ngs.length) return '<span class="note">—</span>';
+    const st = ngs.map(d => xnOf(ma, d).loai), n = k => st.filter(x => x === k).length;
+    return [n('DUNG') ? `<span class="xn-ok" title="Đã xác nhận đúng">✓${n('DUNG')}</span>` : '',
+      n('SAI') ? `<span class="xn-sai" title="Báo sai">✗${n('SAI')}</span>` : '',
+      n('CHO') ? `<span class="xn-cho" title="Chưa trả lời">⏳${n('CHO')}</span>` : ''].filter(Boolean).join(' ');
+  }
+  function renderXn() {
+    const box = $('ngXn');
+    if (!curDay) { box.innerHTML = ''; return; }
+    const d = curDay, nguoi = goiNgay(d);
+    const ma = [...new Set(nguoi.map(p => p.ma).concat(Object.keys(xacNhan.gui || {}).filter(m => daGuiOf(m, d))))];
+    const can = nguoi.filter(p => canGui(p, d));
+    const dong = ma.map(m => {
+      const p = nguoi.find(x => x.ma === m), x = xnOf(m, d), g = x && x.g;
+      const ten = (p && p.ten) || (g && g.ten) || tenOf(m) || m;
+      const em = p ? p.email : (g && g.email) || '';
+      let tt;
+      if (!x) tt = em ? '<span class="xn-chua">Chưa gửi</span>' : '<span class="xn-sai">Chưa có email</span>';
+      else if (x.loai === 'DUNG') tt = `<span class="xn-ok">✓ Đã xác nhận đúng · ${ngayGio(x.ph.luc)}</span>`;
+      else if (x.loai === 'SAI') tt = `<span class="xn-sai">✗ Báo sai · ${ngayGio(x.ph.luc)}</span>${x.ph.noiDung ? `<div class="xn-nd">${esc(x.ph.noiDung).replace(/\n/g, '<br>')}</div>` : ''}`;
+      else tt = `<span class="xn-cho">⏳ Chờ xác nhận · gửi ${ngayGio(g.luc)}${g.nhac ? ' · đã nhắc ' + ngayGio(g.nhac) : ''}</span>`;
+      if (x && !p) tt += ' <span class="ng-tag warn">Nay không còn chuyến nào được tính</span>';
+      else if (x && p && chuKy(g.chuyen) !== chuKy(p.chuyen)) tt += ' <span class="ng-tag warn">Số liệu đã đổi sau khi gửi — bấm gửi lại</span>';
+      return `<tr><td>${esc(ten)}</td><td>${p ? p.chuyen.length : 0}</td><td>${p ? money(p.tong) : ''}</td><td class="xn-em">${esc(em) || '—'}</td><td>${tt}</td></tr>`;
+    }).join('');
+    const ban = !!dangGui[d];
+    box.innerHTML = `<div class="xn-head"><b>✉ Mail xác nhận ngày ${vnDM(d)}</b>
+        <button type="button" class="btn" data-xn="gui"${ban || !nguoi.length ? ' disabled' : ''}>${can.length ? `Gửi mail xác nhận (${can.filter(p => EMAIL_RE.test(p.email || '')).length < can.length ? can.filter(p => EMAIL_RE.test(p.email || '')).length + '/' + can.length + ' người có email' : can.length + ' người'})` : 'Gửi lại cho tất cả'}</button>
+        <button type="button" class="linkbtn" data-xn="thu"${ban || !nguoi.length ? ' disabled' : ''} title="Gửi mẫu (tối đa 3 người) về hộp thư nhận mail thử, không gửi cho nhân viên">Gửi thử cho tôi</button>
+        <button type="button" class="linkbtn" data-xn="doc"${ban ? ' disabled' : ''} title="Đọc thư trả lời mới ngay (hệ thống cũng tự đọc lúc 7:30, 11h, 14h, 17h, 20h)">↻ Cập nhật xác nhận</button>
+        <label class="ng-chk"><input type="checkbox" id="ngTuGuiNgay"${cfg.tuGuiXacNhan ? ' checked' : ''}> Tự gửi khi bấm Đã duyệt</label></div>
+      ${ma.length ? `<div class="table-scroll"><table class="ledger xn-t"><thead><tr><th>Nhân viên</th><th>Chuyến</th><th>Hỗ trợ</th><th>Email</th><th>Xác nhận</th></tr></thead><tbody>${dong}</tbody></table></div>`
+        : '<div class="note">Ngày này chưa có ai có chuyến được tính.</div>'}
+      <div class="note xn-msg" id="ngXnMsg">${esc(xnMsg[d] || '')}</div>`;
+    if (xnMsgHtml[d]) $('ngXnMsg').innerHTML = xnMsgHtml[d];
+  }
+  const xnMsg = {}, xnMsgHtml = {};
+  const baoXn = (d, html) => { xnMsgHtml[d] = html; if (d === curDay && $('ngXnMsg')) $('ngXnMsg').innerHTML = html; };
+  const stamp = () => { const t = new Date(), p = n => String(n).padStart(2, '0'); return `${t.getFullYear()}${p(t.getMonth() + 1)}${p(t.getDate())}-${p(t.getHours())}${p(t.getMinutes())}${p(t.getSeconds())}`; };
+  // đặt lệnh = tạo file ngoai-gio/gui/<id>.json; trùng lượt lưu với máy khác -> đợi rồi thử lại
+  async function datLenh(id, req, msg) {
+    const path = `ngoai-gio/gui/${id}.json`;
+    for (let lan = 0; ; lan++) {
+      try { await putJson(path, req, null, msg); return; }
+      catch (e) {
+        if (!(e.status === 409 || e.status === 422) || lan >= 4) throw e;
+        const co = await getJson(path).catch(() => ({ sha: null }));
+        if (co.sha) return;   // lần trước thực ra đã tạo được
+        await new Promise(r => setTimeout(r, 1000 * (lan + 1)));
+      }
+    }
+  }
+  async function guiXacNhan(d, { thu = false, tatCa = false, tuDong = false } = {}) {
+    if (dangGui[d]) return;
+    let nguoi = goiNgay(d);
+    if (!thu && !tatCa) nguoi = nguoi.filter(p => canGui(p, d));
+    if (!nguoi.length) {
+      if (!tuDong) baoXn(d, 'Ngày này không còn ai cần gửi (đã gửi và số liệu không đổi).');
+      return;
+    }
+    const thieu = thu ? [] : nguoi.filter(p => !EMAIL_RE.test(p.email || ''));
+    const gui = thu ? nguoi.slice(0, 3) : nguoi.filter(p => !thieu.includes(p));
+    if (!gui.length) { baoXn(d, `<span class="xn-sai">Chưa gửi được: ${thieu.map(p => esc(p.ten)).join(', ')} chưa có email — nhập email ở bảng Tổng hợp bên dưới.</span>`); return; }
+    if (!tuDong && !thu && !confirm(`Gửi mail xác nhận giao hàng ngoài giờ ngày ${vnDay(d)} cho ${gui.length} người?\n\n` +
+      gui.map(p => `• ${p.ten} — ${p.chuyen.length} chuyến, ${money(p.tong)}đ → ${p.email}`).join('\n') +
+      (thieu.length ? `\n\nChưa có email (không gửi): ${thieu.map(p => p.ten).join(', ')}` : '') +
+      `\n\nCC: ${ccXn().join(', ') || '(không)'}`)) return;
+    const id = `${d}_${stamp()}_${Math.random().toString(36).slice(2, 6)}`;
+    const req = { id, ngay: d, thu, cc: Array.isArray(cfg.ccXacNhan) ? cfg.ccXacNhan : null, nguoi: gui, taoLuc: new Date().toISOString() };
+    dangGui[d] = id;
+    baoXn(d, `<span class="spin"></span> Đang đặt lệnh gửi${thu ? ' mail THỬ' : ''}…`);
+    if (d === curDay) renderXn();
+    try {
+      await datLenh(id, req, `Ngoai gio: gui mail xac nhan ${d}${thu ? ' (thu)' : ''} (tu web)`);
+      const cho = JSON.parse(localStorage.getItem(XN_CHO_KEY) || '{}'); cho[id] = { d, thu }; localStorage.setItem(XN_CHO_KEY, JSON.stringify(cho));
+      baoXn(d, `<span class="spin"></span> ${tuDong ? 'Đã duyệt → ' : ''}hệ thống đang gửi${thu ? ' mail THỬ về ' + esc(mailThu || 'hộp thư nhận thử') : ` mail xác nhận cho ${gui.length} người`} (thường 30 giây – 2 phút)…` +
+        (thieu.length ? ` <span class="xn-sai">Chưa có email: ${thieu.map(p => esc(p.ten)).join(', ')}.</span>` : ''));
+      theoDoi(id, d, thu, thieu);
+    } catch (e) {
+      delete dangGui[d];
+      baoXn(d, `<span class="xn-sai">❌ Không đặt lệnh gửi được: ${esc(e.message)}</span>`);
+      if (d === curDay) renderXn();
+    }
+  }
+  async function theoDoi(id, d, thu, thieu = []) {
+    dangGui[d] = id;
+    for (let i = 0; i < 45; i++) {
+      await new Promise(r => setTimeout(r, i ? 8000 : 15000));
+      let kq = null;
+      try { kq = (await getJson(`ngoai-gio/da-gui/${id}.json`)).data; } catch (e) { /* thử lại */ }
+      if (!kq) continue;
+      const cho = JSON.parse(localStorage.getItem(XN_CHO_KEY) || '{}'); delete cho[id]; localStorage.setItem(XN_CHO_KEY, JSON.stringify(cho));
+      delete dangGui[d];
+      await taiXacNhan();
+      const ok = (kq.ketQua || []).filter(r => r.ok), loi = (kq.ketQua || []).filter(r => !r.ok);
+      let html;
+      if (kq.chiDoc) html = `✓ Đã đọc thư trả lời lúc ${gioCua(kq.xong)}.`;
+      else if (kq.loi) html = `<span class="xn-sai">❌ Hệ thống không gửi được: ${esc(kq.loi)}</span>`;
+      else html = (ok.length ? `✓ Đã gửi ${thu ? 'mail THỬ (' + ok.length + ' mẫu) về ' + esc(mailThu || 'hộp thư nhận thử') : 'mail xác nhận cho ' + ok.map(r => esc(r.ten)).join(', ')} lúc ${gioCua(kq.xong)}.` : '') +
+        (loi.length ? ` <span class="xn-sai">Chưa gửi được: ${loi.map(r => `${esc(r.ten)} (${esc(r.loi)})`).join(', ')}.</span>` : '') +
+        (thieu.length ? ` <span class="xn-sai">Chưa có email: ${thieu.map(p => esc(p.ten)).join(', ')}.</span>` : '');
+      baoXn(d, html);
+      if (raw) render();
+      return;
+    }
+    delete dangGui[d];
+    baoXn(d, 'Hệ thống chưa báo kết quả sau 6 phút — bấm "↻ Cập nhật xác nhận" hoặc tải lại trang để xem.');
+    if (d === curDay) renderXn();
+  }
+  async function docNgay(d) {
+    if (dangGui[d]) return;
+    const id = `doc_${stamp()}_${Math.random().toString(36).slice(2, 6)}`;
+    dangGui[d] = id; renderXn();
+    baoXn(d, '<span class="spin"></span> Đang đọc thư trả lời…');
+    try {
+      await datLenh(id, { id, chiDoc: true, taoLuc: new Date().toISOString() }, 'Ngoai gio: doc thu tra loi xac nhan (tu web)');
+      theoDoi(id, d, false);
+    } catch (e) { delete dangGui[d]; baoXn(d, `<span class="xn-sai">❌ ${esc(e.message)}</span>`); renderXn(); }
+  }
+  // lệnh đã đặt trước khi tải lại trang: tiếp tục chờ kết quả
+  function tiepTucCho() {
+    const cho = JSON.parse(localStorage.getItem(XN_CHO_KEY) || '{}');
+    Object.entries(cho).forEach(([id, x]) => { if (!dangGui[x.d]) theoDoi(id, x.d, x.thu); });
+  }
+  $('ngXn').addEventListener('click', e => {
+    const b = e.target.closest('[data-xn]');
+    if (!b || !curDay) return;
+    const k = b.dataset.xn;
+    if (k === 'thu') guiXacNhan(curDay, { thu: true });
+    else if (k === 'doc') docNgay(curDay);
+    else {
+      const can = goiNgay(curDay).filter(p => canGui(p, curDay));
+      if (!can.length && !confirm(`Tất cả đã được gửi và số liệu không đổi. Gửi lại mail xác nhận ngày ${vnDay(curDay)} cho tất cả?`)) return;
+      guiXacNhan(curDay, { tatCa: !can.length });
+    }
+  });
+  async function datTuGui(v) {
+    try { await luuCfg(Object.assign({}, cfg, { tuGuiXacNhan: v }), false); saveMsg(v ? '✓ Bật tự gửi mail xác nhận khi bấm Đã duyệt' : '✓ Tắt tự gửi mail xác nhận'); }
+    catch (e) { saveMsg('❌ Chưa lưu được: ' + e.message, true); render(); }
+  }
+  $('ngXn').addEventListener('change', e => { if (e.target.id === 'ngTuGuiNgay') datTuGui(e.target.checked); });
+  $('ngTuGui').addEventListener('change', e => datTuGui(e.target.checked));
+  // email từng người (bảng Tổng hợp): lưu vào cau-hinh.json
+  $('ngSum').addEventListener('change', async e => {
+    const inp = e.target.closest('[data-email]');
+    if (!inp) return;
+    const ma = inp.dataset.email, v = inp.value.trim();
+    if (v && !EMAIL_RE.test(v)) { $('ngAddMsg').textContent = `Email "${v}" chưa đúng.`; inp.focus(); return; }
+    if (v === emailOf(ma)) return;
+    inp.disabled = true;
+    try {
+      await luuCfg(Object.assign({}, cfg, { nhanVien: cfg.nhanVien.map(n => (n.ma === ma ? Object.assign({}, n, { email: v }) : n)) }), false);
+      $('ngAddMsg').textContent = `✓ Đã lưu email của ${tenOf(ma)}${v ? '' : ' (để trống)'}.`;
+    } catch (err) { inp.disabled = false; $('ngAddMsg').textContent = '❌ Lưu email thất bại: ' + err.message; }
+  });
+  $('ngSum').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.closest('[data-email]')) { e.preventDefault(); e.target.blur(); } });
 
   // ------------------------------------------------------------ xuất Excel theo mẫu sheet "Ngoài giờ"
   $('ngXuat').addEventListener('click', () => {

@@ -28,6 +28,22 @@
 .ng-xem { color: #1e429f; }
 table.ng-table tr.ng-flash td { background: #fef3c7 !important; transition: background .3s; }
 .ng-day.cur { outline: 2px solid #1a56db; outline-offset: 1px; }
+.ng-xn { margin: 4px 0 14px; padding: 10px 14px; border: 1px solid #dbeafe; border-radius: 10px; background: #f5f9ff; font-size: 13px; }
+.xn-head { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 6px; }
+.xn-head b { color: #1e429f; margin-right: 4px; }
+table.ledger.xn-t { width: auto; min-width: 70%; background: #fff; }
+table.ledger.xn-t th, table.ledger.xn-t td { text-align: left; font-size: 12.5px; vertical-align: top; padding: 5px 10px; }
+table.ledger.xn-t td:nth-child(2), table.ledger.xn-t td:nth-child(3), table.ledger.xn-t th:nth-child(2), table.ledger.xn-t th:nth-child(3) { text-align: right; white-space: nowrap; }
+table.ledger.xn-t td.xn-em { color: #4b5563; font-size: 12px; }
+table.ledger.xn-t td:last-child { white-space: normal; min-width: 220px; }
+.xn-nd { margin-top: 4px; padding: 6px 8px; background: #fff; border-left: 3px solid #f05252; white-space: normal; color: #374151; max-width: 520px; }
+.xn-ok { color: #03543f; font-weight: 600; }
+.xn-sai { color: #9b1c1c; font-weight: 600; }
+.xn-cho { color: #8e4b10; }
+.xn-chua { color: #6b7280; }
+.xn-msg { margin-top: 6px; }
+.ng-day small .xn-ok, .ng-day small .xn-sai, .ng-day small .xn-cho { font-weight: 700; }
+.ng-em { width: 210px; font: inherit; font-size: 12.5px; padding: 3px 6px; border: 1px solid #d1d5db; border-radius: 6px; }
 .ng-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 12px 0; }
 .ng-chk { display: inline-flex; gap: 6px; align-items: center; font-size: 13px; color: #4b5563; }
 table.ng-table td { vertical-align: top; }
@@ -236,12 +252,14 @@ button.ng-tag:hover { filter: brightness(.95); text-decoration: underline; }
               <button type="button" class="btn" id="ngBoHet">Bỏ tick cả ngày</button>
               <label class="ng-chk"><input type="checkbox" id="ngNgoaiDS"> Hiện cả người ngoài danh sách <span id="ngNgoaiDSn"></span></label>
             </div>
+            <div class="ng-xn" id="ngXn"></div>
             <div class="table-scroll">
               <table class="ledger ng-table"><thead><tr>
                 <th>Tính</th><th>Giờ trả check</th><th>Người giao</th><th>Tính cho</th><th>Mã đơn</th><th>Khách hàng</th><th>Địa điểm giao</th><th>Km</th><th>Xe</th><th>Trạng thái</th><th>Hỗ trợ</th><th>Lưu ý</th><th>Ghi chú</th>
               </tr></thead><tbody id="ngBody"></tbody><tfoot><tr id="ngFoot"></tr></tfoot></table>
             </div>
             <p class="note" style="margin-top:10px">Dòng mờ = hệ thống <b>không</b> tick sẵn (ô tô, hoá đơn bệnh viện/công ty FB·BH, lần trả check sau của đơn đã tính) — vẫn tick được nếu chị thấy đúng. <b>Không gặp</b> = trả check không thành công, không tick được (Khách không nhận vẫn tính như T11). Mỗi đơn chỉ thưởng 1 lần; cùng người, cùng ngày, cùng khách cũng chỉ tính 1 lần.</p>
+            <p class="note" style="margin-top:4px"><b>Mail xác nhận:</b> mỗi người có chuyến được tính trong ngày nhận 1 mail (bảng chuyến, km, tiền hỗ trợ) có 2 nút <b>Xác nhận đúng</b> / <b>Báo sai</b>; trả lời hiện ở khung ✉ phía trên (hệ thống tự đọc lúc 7:30, 11h, 14h, 17h, 20h; quá 2 ngày chưa trả lời thì tự nhắc 1 lần). Sửa tick sau khi gửi → khung báo "số liệu đã đổi", bấm gửi lại.</p>
             <p class="note" style="margin-top:4px"><b>Ghi chú</b> gắn theo khách hàng: gõ một lần (Enter hoặc bấm ra ngoài là lưu), sau này khách đó xuất hiện ở ngày/tháng nào cũng tự hiện lại. Xoá trắng ô = bỏ ghi chú của khách đó.</p>
           </div>
 
@@ -251,7 +269,7 @@ button.ng-tag:hover { filter: brightness(.95); text-decoration: underline; }
               <button type="button" class="primary" id="ngXuat">Tải bảng Ngoài giờ (.xlsx)</button>
             </div>
             <div class="table-wrap" style="margin-top:10px"><table class="ledger">
-              <thead><tr><th>Mã NV</th><th>Họ và tên</th><th>Số lần tính</th><th>≤ 2 km</th><th>≤ 5 km</th><th>&gt; 5 km</th><th>Tổng hỗ trợ</th><th></th></tr></thead>
+              <thead><tr><th>Mã NV</th><th>Họ và tên</th><th>Số lần tính</th><th>≤ 2 km</th><th>≤ 5 km</th><th>&gt; 5 km</th><th>Tổng hỗ trợ</th><th>Email nhận mail xác nhận</th><th>Xác nhận tháng</th><th></th></tr></thead>
               <tbody id="ngSum"></tbody><tfoot><tr id="ngSumFoot"></tr></tfoot>
             </table></div>
             <div class="ng-add pol" id="ngAddBox">
@@ -277,10 +295,12 @@ button.ng-tag:hover { filter: brightness(.95); text-decoration: underline; }
                 <label>≤ 5 km (đ)<input type="number" step="1000" min="0" id="ngTien2"></label>
                 <label>&gt; 5 km (đ)<input type="number" step="1000" min="0" id="ngTien3"></label>
                 <label>Không tick sẵn đơn có mã bắt đầu bằng<input type="text" id="ngBoMa" placeholder="FB, BH, PD"></label>
+                <label>CC mail xác nhận (cách nhau dấu phẩy)<input type="text" id="ngCcXn" placeholder="email nhận bản sao" spellcheck="false"></label>
               </div>
+              <label class="ng-chk" style="margin-top:10px"><input type="checkbox" id="ngTuGui"> <b>Tự gửi mail xác nhận</b> cho từng người khi bấm "Đã duyệt ngày này"</label><br>
               <label class="ng-chk" style="margin-top:10px"><input type="checkbox" id="ngChiXeMay"> Chỉ tick sẵn chuyến <b>xe máy</b></label><br>
               <label class="ng-chk" style="margin-top:6px"><input type="checkbox" id="ngBuTru"> Cho đơn đã tick được dùng <b>bù trừ</b> khi thiếu định mức. Đang chọn: để trống = đơn đã tick loại hẳn khỏi tỷ lệ tính công.</label>
-              <label style="display:block;margin-top:12px">Nhân viên được tính ngoài giờ — mỗi dòng: <code>Mã NV  Họ và tên</code> (tên đúng như cột Người giao hàng). Thêm nhanh từng người: dùng ô "Thêm nhân viên" ở bảng Tổng hợp phía trên
+              <label style="display:block;margin-top:12px">Nhân viên được tính ngoài giờ — mỗi dòng: <code>Mã NV  Họ và tên  [email]</code> (tên đúng như cột Người giao hàng). Thêm nhanh từng người: dùng ô "Thêm nhân viên" ở bảng Tổng hợp phía trên
                 <textarea id="ngNV" rows="10" style="width:100%;margin-top:6px" spellcheck="false"></textarea></label>
               <div class="download-row">
                 <button type="button" class="primary" id="ngCfgSave">Lưu cài đặt</button>
@@ -466,7 +486,7 @@ button.ng-tag:hover { filter: brightness(.95); text-decoration: underline; }
 <script src="../assets/flows.js?v=20261209a"></script>
 <script src="../assets/layout.js?v=20261205a"></script>
 <script src="app.js?v=20261209a"></script>
-<script src="ngoai-gio.js?v=20261209f"></script>
+<script src="ngoai-gio.js?v=20261209g"></script>
 <script>
 // Moi dau muc la 1 man hinh rieng, chon qua menu trai (#hash).
 (function () {
