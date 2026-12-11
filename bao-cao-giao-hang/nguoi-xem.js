@@ -93,7 +93,12 @@
           : 'Không kiểm tra được token: ' + e.message;
         return;
       }
-      if (repo.permissions && repo.permissions.push) {
+      // repo.permissions = quyen cua TAI KHOAN, khong phai token -> thu ghi that (sha gia, khong tao gi):
+      // token chi doc bi 403/404; token ghi duoc bi 422 (sha khong ton tai).
+      const thu = await fetch(`https://api.github.com/repos/${B.OWNER}/${B.REPO}/git/refs`, {
+        method: 'POST', headers: { Authorization: `Bearer ${tok}`, Accept: 'application/vnd.github+json', 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ref: 'refs/heads/kvh-thu-quyen-ghi', sha: '0'.repeat(40) }) });
+      if (!(thu.status === 403 || thu.status === 404)) {
         msg.textContent = 'Token này có quyền GHI. Hãy tạo token riêng với Contents = Read-only để quản lý chỉ xem được, không sửa được.';
         return;
       }

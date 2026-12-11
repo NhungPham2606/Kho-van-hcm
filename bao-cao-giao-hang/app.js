@@ -101,6 +101,16 @@
     $('xnCard').hidden = !connected;
     $('ngCard').hidden = !connected;
   }
+  // Token co GHI duoc khong? repo.permissions la quyen cua TAI KHOAN (chu kho luon push=true), khong phai
+  // cua token -> thu tao 1 nhanh voi sha gia (0000…): token chi doc bi 403/404, token ghi duoc bi 422
+  // (sha khong ton tai) -> khong tao/sua gi trong kho.
+  async function thuGhi() {
+    try {
+      await gh('/git/refs', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ref: 'refs/heads/kvh-thu-quyen-ghi', sha: '0'.repeat(40) }) });
+      return true;
+    } catch (e) { return !(e.status === 403 || e.status === 404); }
+  }
   // onErr: noi hien loi rieng (o mat khau nguoi xem); khong co thi hien o o token.
   async function connect(t, onErr) {
     token = t; readOnly = false;
@@ -108,7 +118,7 @@
     try {
       const repo = await gh('');
       // token khong co quyen ghi (token chi doc cua nguoi xem) -> van ket noi, o che do chi xem
-      readOnly = !(repo.permissions && repo.permissions.push);
+      readOnly = !(repo.permissions && repo.permissions.push) || !(await thuGhi());
       try { localStorage.setItem(TOKEN_KEY, t); } catch (e) {}
       $('upWho').textContent = repo.full_name + (readOnly ? ' (chỉ xem)' : '');
       $('upConnectMsg').textContent = '';
