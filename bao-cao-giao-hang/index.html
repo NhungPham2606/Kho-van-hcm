@@ -8,6 +8,14 @@
 <link rel="stylesheet" href="../assets/theme.css?v=20261003a">
 <script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js"></script>
 <style>
+  /* che do chi xem (mat khau nguoi xem): an cac nut tai/sua */
+  .chi-xem .chi-ghi { display: none !important; }
+  .chi-xem-only { display: none; }
+  .chi-xem .chi-xem-only { display: block; }
+  .nx-form { display: grid; gap: 10px; max-width: 560px; margin-top: 12px; }
+  .nx-form label { display: grid; gap: 4px; font-size: 14px; color: var(--ink-soft); }
+  .nx-form input { font: inherit; font-size: 14px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--ink); }
+  .nx-form input#nxToken { font-family: 'IBM Plex Mono', monospace; }
 .ng-days { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 14px; }
 .ng-day { border: 1px solid #e5e7eb; background: #fff; border-radius: 8px; padding: 6px 10px; font: inherit; font-size: 12.5px; cursor: pointer; text-align: center; min-width: 62px; line-height: 1.3; }
 .ng-day small { display: block; color: #6b7280; font-size: 11px; }
@@ -157,6 +165,16 @@ button.ng-tag:hover { filter: brightness(.95); text-decoration: underline; }
           <p>Kéo thả file Excel vào khung dưới đây — file được kiểm tra, đưa vào hệ thống, rồi tự tính lại và gửi mail theo lịch.</p>
         </div></div>
 
+        <div class="card" id="upViewer" hidden>
+          <h2><span class="step-no">👁</span> Quản lý xem báo cáo</h2>
+          <p class="hint">Nhập <b>mật khẩu người xem</b> do Kho vận cấp. Chỉ xem kết quả, không tải file hay sửa được dữ liệu. Làm 1 lần trên mỗi máy.</p>
+          <div class="up-connect-row">
+            <input type="password" id="upPass" placeholder="Mật khẩu người xem" autocomplete="current-password" style="font-family:inherit">
+            <button class="primary" id="upPassBtn" type="button">Xem báo cáo</button>
+          </div>
+          <p class="note" id="upPassMsg" role="status"></p>
+        </div>
+
         <div class="card" id="upConnect" hidden>
           <h2><span class="step-no">🔑</span> Kết nối hệ thống</h2>
           <p class="hint">Làm 1 lần trên mỗi máy. Dán <b>token truy cập</b> (bắt đầu bằng <code>github_pat_</code>) rồi bấm Kết nối. Token chỉ lưu trong trình duyệt của máy này.</p>
@@ -178,18 +196,19 @@ button.ng-tag:hover { filter: brightness(.95); text-decoration: underline; }
 
         <div class="card" id="upMain" hidden>
           <div class="up-head">
-            <h2><span class="step-no">2a</span> Kéo thả file dữ liệu</h2>
+            <h2 class="chi-ghi"><span class="step-no">2a</span> Kéo thả file dữ liệu</h2><h2 class="chi-xem-only"><span class="step-no">👁</span> Đang xem báo cáo</h2>
             <span class="note">Đã kết nối: <b id="upWho"></b> · <button type="button" class="linkbtn" id="upLogout">Ngắt kết nối</button></span>
           </div>
-          <p class="hint">Cập nhật trong tháng: <b>giữ nguyên tên file</b> để ghi đè. Sang tháng mới: dùng <b>tên file mới</b>.</p>
-          <div class="dropzone" id="upDrop" tabindex="0" role="button" aria-label="Chọn file Excel để tải lên">
+          <p class="note chi-xem-only">Bạn đang dùng quyền <b>chỉ xem</b>: xem được các mục báo cáo ở menu bên trái, không tải file hay sửa được dữ liệu.</p>
+          <p class="hint chi-ghi">Cập nhật trong tháng: <b>giữ nguyên tên file</b> để ghi đè. Sang tháng mới: dùng <b>tên file mới</b>.</p>
+          <div class="dropzone chi-ghi" id="upDrop" tabindex="0" role="button" aria-label="Chọn file Excel để tải lên">
             <div class="dz-icon"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 14.5V18a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3.5"/><path d="M12 14V3"/><path d="M7 8l5-5 5 5"/></svg></div>
             <div class="dz-title" id="upDropTitle">Kéo thả file .xlsx vào đây, hoặc bấm để chọn</div>
             <div class="dz-sub" id="upDropSub">File được kiểm tra đủ 4 sheet trước khi đưa lên</div>
           </div>
           <input type="file" id="upFile" accept=".xlsx">
           <div class="up-check" id="upCheck" hidden></div>
-          <div class="download-row">
+          <div class="download-row chi-ghi">
             <button class="primary" id="upSend" type="button" disabled>Tải lên hệ thống</button>
           </div>
           <div class="up-status" id="upStatus" hidden role="status"></div>
@@ -203,7 +222,27 @@ button.ng-tag:hover { filter: brightness(.95); text-decoration: underline; }
             <tbody id="upList"></tbody>
           </table></div>
         </div>
-        <p class="note">Cách dự phòng: <a href="https://github.com/NhungPham2606/BAO-CAO-GIAO-HANG/upload/main/data" target="_blank" rel="noopener">tải file trực tiếp trên GitHub ↗</a></p>
+        <div class="card" id="nxCard" hidden>
+          <h2><span class="step-no">🔒</span> Mật khẩu cho quản lý xem</h2>
+          <p class="hint">Tạo một mật khẩu để quản lý xem trang này mà không cần token. Mật khẩu mở khóa một <b>token chỉ đọc</b> (được mã hóa ngay trên máy này, không gửi đi đâu). Muốn đổi mật khẩu thì làm lại các bước dưới; muốn thu hồi quyền xem thì xóa token chỉ đọc trên GitHub.</p>
+          <details class="up-help" open><summary>Bước 1 — Tạo token chỉ đọc trên GitHub</summary>
+            <ol>
+              <li>Mở <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">trang tạo token ↗</a> (tài khoản quản trị)</li>
+              <li><b>Token name:</b> <code>Quan ly xem</code> · <b>Expiration:</b> chọn thời hạn (ví dụ 90 ngày hoặc 1 năm)</li>
+              <li><b>Repository access:</b> <i>Only select repositories</i> → chọn <code>BAO-CAO-GIAO-HANG</code></li>
+              <li><b>Permissions:</b> <code>Contents</code> = <i>Read-only</i>, <code>Actions</code> = <i>Read-only</i> (không chọn Read and write)</li>
+              <li>Bấm <b>Generate token</b> rồi copy token, dán vào ô dưới</li>
+            </ol>
+          </details>
+          <div class="nx-form">
+            <label>Token chỉ đọc vừa tạo<input type="password" id="nxToken" placeholder="github_pat_…" autocomplete="off" spellcheck="false"></label>
+            <label>Mật khẩu người xem (ít nhất 10 ký tự — nên là một câu dễ nhớ, ví dụ 3–4 từ)<input type="password" id="nxPass" autocomplete="new-password"></label>
+            <label>Nhập lại mật khẩu<input type="password" id="nxPass2" autocomplete="new-password"></label>
+            <div><button class="primary" id="nxTao" type="button">Tạo mật khẩu</button></div>
+          </div>
+          <p class="note" id="nxMsg" role="status"></p>
+        </div>
+        <p class="note chi-ghi">Cách dự phòng: <a href="https://github.com/NhungPham2606/BAO-CAO-GIAO-HANG/upload/main/data" target="_blank" rel="noopener">tải file trực tiếp trên GitHub ↗</a></p>
       </section>
 
       <section id="ket-qua" data-title="Kết quả tính" hidden>
@@ -494,8 +533,9 @@ button.ng-tag:hover { filter: brightness(.95); text-decoration: underline; }
 </div>
 <script src="../assets/flows.js?v=20261209a"></script>
 <script src="../assets/layout.js?v=20261205a"></script>
-<script src="app.js?v=20261209a"></script>
+<script src="app.js?v=20261211x"></script>
 <script src="ngoai-gio.js?v=20261212a"></script>
+<script src="nguoi-xem.js?v=20261211x"></script>
 <script>
 // Moi dau muc la 1 man hinh rieng, chon qua menu trai (#hash).
 (function () {

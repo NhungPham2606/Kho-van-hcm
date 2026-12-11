@@ -20,11 +20,15 @@
   let token = '';
   try { token = localStorage.getItem(TOKEN_KEY) || ''; } catch (e) {}
   let connected = false;
+  let readOnly = false;      // token khong co quyen ghi (mat khau nguoi xem) -> chi xem
   let files = [];            // [{name, sha, size}] trong data/
   let latestName = null;     // file dùng làm tháng hiện tại (tải lên gần nhất)
 
   // ------------------------------------------------------------ GitHub API
   async function gh(path, opts = {}) {
+    if (readOnly && opts.method && opts.method !== 'GET') {
+      const err = new Error('Đang ở chế độ chỉ xem — không sửa được dữ liệu.'); err.status = 403; throw err;
+    }
     const res = await fetch(API + path, {
       ...opts,
       headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', ...(opts.headers || {}) },
@@ -85,6 +89,9 @@
   // ------------------------------------------------------------ kết nối
   function renderConnection() {
     $('upConnect').hidden = connected;
+    $('upViewer').hidden = connected;
+    $('nxCard').hidden = !connected || readOnly;
+    document.body.classList.toggle('chi-xem', connected && readOnly);
     $('upMain').hidden = !connected;
     document.querySelectorAll('[data-need-connect]').forEach(el => { el.hidden = connected; });
     $('kqCard').hidden = !connected;
@@ -94,32 +101,37 @@
     $('xnCard').hidden = !connected;
     $('ngCard').hidden = !connected;
   }
-  async function connect(t) {
-    token = t;
-    $('upConnectMsg').textContent = 'Đang kiểm tra…';
+  // onErr: noi hien loi rieng (o mat khau nguoi xem); khong co thi hien o o token.
+  async function connect(t, onErr) {
+    token = t; readOnly = false;
+    if (!onErr) $('upConnectMsg').textContent = 'Đang kiểm tra…';
     try {
       const repo = await gh('');
-      if (!repo.permissions || !repo.permissions.push) throw new Error('Token chưa có quyền ghi (Contents: Read and write).');
+      // token khong co quyen ghi (token chi doc cua nguoi xem) -> van ket noi, o che do chi xem
+      readOnly = !(repo.permissions && repo.permissions.push);
       try { localStorage.setItem(TOKEN_KEY, t); } catch (e) {}
-      $('upWho').textContent = repo.full_name;
+      $('upWho').textContent = repo.full_name + (readOnly ? ' (chỉ xem)' : '');
       $('upConnectMsg').textContent = '';
       connected = true;
       renderConnection();
       await refreshList();
       loadSectionData(location.hash.slice(1));
+      return true;
     } catch (e) {
-      token = ''; connected = false;
+      token = ''; connected = false; readOnly = false;
       renderConnection();
+      if (onErr) { onErr(e); return false; }
       $('upConnectMsg').textContent = e.status === 401 ? 'Token không đúng hoặc đã hết hạn.'
         : e.status === 404 ? `Token không truy cập được kho ${OWNER}/${REPO} — kiểm tra mục "Repository access".`
         : 'Không kết nối được: ' + e.message;
+      return false;
     }
   }
   $('upConnectBtn').addEventListener('click', () => { const t = $('upToken').value.trim(); if (t) connect(t); });
   $('upToken').addEventListener('keydown', e => { if (e.key === 'Enter') $('upConnectBtn').click(); });
   $('upLogout').addEventListener('click', () => {
     try { localStorage.removeItem(TOKEN_KEY); } catch (e) {}
-    token = ''; connected = false; $('upToken').value = '';
+    token = ''; connected = false; readOnly = false; $('upToken').value = '';
     kqLoadedFor = null; polLoaded = false; nvLoaded = false;
     renderConnection();
   });
@@ -591,8 +603,8 @@
 
   // Cầu nối cho các mục viết ở file riêng (ngoai-gio.js): dùng chung kết nối và danh sách file.
   window.KVH_BCGH = {
-    gh, getRaw, toBase64, saveBlob, setStatus, esc, pathOf,
-    get connected() { return connected; }, get files() { return files; }, get latestName() { return latestName; },
+    gh, getRaw, toBase64, saveBlob, setStatus, esc, pathOf, connect, OWNER, REPO,
+    get connected() { return connected; }, get readOnly() { return readOnly; }, get files() { return files; }, get latestName() { return latestName; },
   };
 
   renderConnection();
