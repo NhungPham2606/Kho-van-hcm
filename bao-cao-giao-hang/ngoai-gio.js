@@ -5,6 +5,7 @@
 // Quy tắc theo sheet "Ngoài giờ T11.2026_FINAL" chị làm tay:
 //  - Đạt khi giờ trả check > mốc (thứ 7: 12:00, ngày khác: 17:16)
 //  - Mức hỗ trợ theo Quãng đường: ≤ 2 km 20.000đ, ≤ 5 km 30.000đ, còn lại 50.000đ
+//    (dòng "Trả check xa khách": theo km từ điểm nhận check đến khách nếu nhỏ hơn — trừ km check sai, 11/12/2026)
 //  - Cùng người + cùng ngày trả check + cùng người nhận hàng → chỉ tính 1 lần
 //  - Không tick sẵn: không phải xe máy, "Không gặp", đơn FB/BH/PD (bệnh viện/công ty)
 // Ghi chú gắn theo KHÁCH HÀNG (ngoai-gio/ghi-chu-khach.json, khoá = tên người nhận hàng bỏ dấu):
@@ -108,7 +109,7 @@
       tt: at('trang thai'), kien: at('ma kien hang'), don: at('ma cac don hang'), kh: at('khach hang'),
       nhanHang: at('nguoi nhan hang'), diaChi: at('dia diem nhan hang'), giao: at('nguoi giao hang'),
       nhan: at('thoi gian nhan check'), tra: at('thoi gian tra check'), xe: at('phuong tien'), km: at('quang duong'),
-      traCk: at('dia diem tra check'),
+      traCk: at('dia diem tra check'), nhanCk: at('dia diem nhan check'),
     };
   }
   function guessKy(raw, c) {
@@ -151,7 +152,7 @@
       if (pre) lyDo.push(`Đơn ${pre} (bệnh viện/công ty)`);
       out.push({
         key, tra, nhan: toSec(r[c.nhan]), day, moc, maDon, giao, nv, xe, tt, lyDo, khongTinh, donKey: donKeyOf(maDon),
-        khach: cell(r, c.nhanHang) || cell(r, c.kh), diaChi: cell(r, c.diaChi), diaTra: cell(r, c.traCk),
+        khach: cell(r, c.nhanHang) || cell(r, c.kh), diaChi: cell(r, c.diaChi), diaTra: cell(r, c.traCk), diaNhan: cell(r, c.nhanCk),
         km: Number(r[c.km]) || 0, goiY: !!nv && !lyDo.length,
       });
     }
@@ -179,11 +180,11 @@
   // ------------------------------------------------------------ trạng thái
   let cfg = Object.assign({}, DEF_CFG), cfgSha = null;
   let raw = null, ky = null, rows = [], loadedFor = null, fileName = null, loading = false;
-  let store = { chon: {}, tinhCho: {}, duyet: {}, ghiChu: {}, chot: {}, canhBao: {} }, storeSha = null, storePath = null, changes = [];
+  let store = { chon: {}, tinhCho: {}, duyet: {}, ghiChu: {}, chot: {}, canhBao: {}, khongTru: {} }, storeSha = null, storePath = null, changes = [];
   let curDay = null, tien = new Map(), daThuong = new Map();
   // cảnh báo nhả đơn: script báo cáo tính sau mỗi lần tải file (data/canh-bao-nha-don/<kỳ>.json)
   let canhBao = null;
-  const norm = d => ({ chon: {}, tinhCho: {}, duyet: {}, ghiChu: {}, chot: {}, canhBao: {}, ...(d || {}) });
+  const norm = d => ({ chon: {}, tinhCho: {}, duyet: {}, ghiChu: {}, chot: {}, canhBao: {}, khongTru: {}, ...(d || {}) });
   // ghi chú theo khách: { <tên khách bỏ dấu>: { khach, ghiChu, luc } } — dùng chung mọi tháng
   let gcKhach = {}, gcSha = null, gcTimer = null, gcSaving = false;
   const gcDoi = new Map();   // khoá khách -> giá trị mới (null = xoá) chưa lưu
@@ -198,6 +199,19 @@
     for (const t of tiers) if (t.denKm === null || km <= t.denKm) return t.tien;
     return 0;
   }
+  // Trừ km check sai (chị yêu cầu 11/12/2026). Cột Km (Quãng đường của phần mềm) = đường chim bay từ điểm
+  // NHẬN check đến điểm TRẢ check. Dòng "Trả check xa khách" tính tiền theo km THỰC = đường chim bay từ điểm
+  // nhận check đến vị trí KHÁCH, do script báo cáo ước tính (data/canh-bao-nha-don, phần tử thứ 5 của dòng).
+  // Chỉ trừ, không cộng thêm; bấm "Không trừ" ở từng dòng để giữ km phần mềm (store.khongTru).
+  const cbOf = r => (canhBao && canhBao.dong ? canhBao.dong[r.key.replace(/#\d+$/, '')] : undefined);
+  function truKm(r) {
+    const v = cbOf(r), x = Array.isArray(v) ? v[4] : null;
+    if (!x) return null;
+    if (x.khong) return { khong: x.khong };
+    const tru = x.kmThuc < r.km ? r.km - x.kmThuc : 0;
+    return { tru, kmThuc: x.kmThuc, saiSo: x.saiSo, nguon: x.nguon, tat: !!tru && store.khongTru[r.key] === 1 };
+  }
+  const kmTien = r => { const t = truKm(r); return t && t.tru && !t.tat ? t.kmThuc : r.km; };
   function tinhTien() {
     tien = new Map();
     // theo thứ tự thời gian (rows đã sắp): đơn đã thưởng rồi -> 0đ; cùng người + ngày + khách -> 0đ
@@ -211,7 +225,7 @@
       const k = `${x.ma}|${x.r.day}|${fold(x.r.khach)}`;
       if (seen.has(k)) { tien.set(x.r.key, { tien: 0, trung: true }); continue; }
       seen.add(k);
-      tien.set(x.r.key, { tien: mucTien(x.r.km), trung: false });
+      tien.set(x.r.key, { tien: mucTien(kmTien(x.r)), goc: mucTien(x.r.km), trung: false });
     }
   }
 
@@ -491,6 +505,17 @@
     const cls = muc.startsWith('⚠') ? 'do' : muc.startsWith('?') ? 'vang' : 'xanh';
     return `<span class="ng-cb ${cls}" title="${esc(chiTiet || muc)}">${esc(muc)}${kmTxt}</span>${tra}`;
   }
+  // ô "Trừ km check sai"
+  function truCell(r) {
+    const t = truKm(r);
+    if (!t) return '';
+    if (t.khong) return `<span class="ng-tra" title="${esc(t.khong)} — giữ km phần mềm">chưa ước tính được</span>`;
+    const uoc = `Km thực ≈ ${km1(t.kmThuc)} km (±${km1(t.saiSo)}) = đường chim bay từ điểm nhận check (${esc(r.diaNhan || '—')}; lấy theo ${esc(t.nguon)}) đến vị trí khách.`;
+    if (!t.tru) return `<span class="ng-tra" title="${uoc} Không nhỏ hơn km phần mềm ${km1(r.km)} km → không trừ.">không trừ<br>(km thực ≈ ${km1(t.kmThuc)})</span>`;
+    const giai = `${uoc} Km phần mềm ${km1(r.km)} km đo tới điểm trả check (sai chỗ) → trừ ${km1(t.tru)} km, tính tiền theo ${km1(t.kmThuc)} km.`;
+    if (t.tat) return `<span class="ng-tru tat" title="${giai} Chị đã chọn KHÔNG trừ dòng này.">−${km1(t.tru)}</span><span class="ng-tra">đã bỏ trừ</span><button type="button" class="ng-bo" data-khongtru title="Trừ lại theo km thực">Trừ lại</button>`;
+    return `<span class="ng-tru" title="${giai}">−${km1(t.tru)}</span><span class="ng-tra">tính ${km1(t.kmThuc)} km</span><button type="button" class="ng-bo" data-khongtru title="Giữ km phần mềm cho dòng này (vd chị đã kiểm tra, trả check đúng chỗ)">Không trừ</button>`;
+  }
   function renderDay() {
     if (!curDay) { $('ngDayCard').hidden = true; return; }
     $('ngDayCard').hidden = false;
@@ -523,11 +548,11 @@
         <td>${hm(r.tra)}</td><td>${esc(r.giao)}</td>
         <td><select data-cho>${opts(ma)}</select></td>
         <td>${r.maDon.split(/\s*,\s*/).map(esc).join('<br>')}</td><td>${esc(r.khach)}</td><td>${esc(r.diaChi)}</td><td>${cbCell(r)}</td>
-        <td>${km1(r.km)}</td><td>${esc(r.xe)}</td><td>${esc(r.tt)}</td>
-        <td>${on && t ? money(t.tien) : ''}</td><td>${tags.join(' ')}</td>
+        <td>${km1(r.km)}</td><td>${truCell(r)}</td><td>${esc(r.xe)}</td><td>${esc(r.tt)}</td>
+        <td>${on && t ? money(t.tien) + (t.goc !== undefined && t.goc !== t.tien ? `<span class="ng-tra" title="Theo km phần mềm ${km1(r.km)} km"><s>${money(t.goc)}</s></span>` : '') : ''}</td><td>${tags.join(' ')}</td>
         <td><input type="text" class="ng-gc" data-gc value="${esc(ghiChuOf(r))}" title="${esc(ghiChuOf(r))}" placeholder="Ghi chú…" maxlength="300" aria-label="Ghi chú"></td></tr>`;
-    }).join('') || '<tr><td colspan="14" class="note" style="text-align:center;padding:18px">Không có dòng nào</td></tr>';
-    $('ngFoot').innerHTML = `<td colspan="11" style="text-align:left">Ngày ${vnDM(curDay)}: tính ${nOn}/${list.length} lần</td><td>${money(sOn)}</td><td></td><td></td>`;
+    }).join('') || '<tr><td colspan="15" class="note" style="text-align:center;padding:18px">Không có dòng nào</td></tr>';
+    $('ngFoot').innerHTML = `<td colspan="12" style="text-align:left">Ngày ${vnDM(curDay)}: tính ${nOn}/${list.length} lần</td><td>${money(sOn)}</td><td></td><td></td>`;
     renderXn();
   }
   function tongTheoNV() {
@@ -539,7 +564,7 @@
       if (!by.has(k)) by.set(k, { ma, ten: ma ? tenOf(ma) : r.giao + ' (ngoài DS)', lan: 0, t1: 0, t2: 0, t3: 0, tien: 0 });
       const o = by.get(k), t = tien.get(r.key) || { tien: 0 };
       o.lan++; o.tien += t.tien;
-      if (t.tien) { if (r.km <= 2) o.t1++; else if (r.km <= 5) o.t2++; else o.t3++; }
+      if (t.tien) { const k = kmTien(r); if (k <= 2) o.t1++; else if (k <= 5) o.t2++; else o.t3++; }
     });
     return [...by.values()];
   }
@@ -722,6 +747,14 @@
     } catch (err) { b.disabled = false; $('ngAddMsg').textContent = '❌ Lưu thất bại: ' + err.message; }
   });
   $('ngBody').addEventListener('click', e => {
+    const b = e.target.closest('[data-khongtru]');
+    if (!b) return;
+    const tr = b.closest('tr[data-key]'), r = tr && rows.find(x => x.key === tr.dataset.key);
+    if (!r) return;
+    set('khongTru', r.key, store.khongTru[r.key] === 1 ? undefined : 1);
+    scheduleSave(); render();
+  });
+  $('ngBody').addEventListener('click', e => {
     const b = e.target.closest('[data-them]');
     if (!b) return;
     $('ngAddTen').value = b.dataset.them; $('ngAddMa').value = '';
@@ -793,9 +826,10 @@
     const order = new Map(cfg.nhanVien.map((n, i) => [n.ma, i]));
     return [...by].sort((a, b) => (order.get(a[0]) ?? 999) - (order.get(b[0]) ?? 999)).map(([ma, list]) => {
       const chuyen = list.sort((a, b) => a.tra - b.tra).map(r => {
-        const t = tien.get(r.key) || { tien: 0 };
+        const t = tien.get(r.key) || { tien: 0 }, k = kmTien(r);
         return {
-          tra: hm(r.tra), maDon: r.maDon, khach: r.khach, diaChi: r.diaChi, km: Math.round(r.km * 100) / 100, tien: t.tien,
+          tra: hm(r.tra), maDon: r.maDon, khach: r.khach, diaChi: r.diaChi, km: Math.round(k * 100) / 100, tien: t.tien,
+          ...(k !== r.km ? { kmGoc: Math.round(r.km * 100) / 100 } : {}),
           ghiChu: ghiChuOf(r),
           lyDo0: t.trungDon ? `Đơn đã tính lúc ${vnDM(t.trungDon.day)} ${hm(t.trungDon.tra)}` : t.trung ? 'Cùng khách trong ngày — tính 1 lần' : '',
         };
@@ -1036,10 +1070,11 @@
       put(r, 10, x.moc / 86400, null, 'hh:mm:ss');
       put(r, 11, 'Đạt');
       put(r, 12, new Date(x.tra * 1000).getUTCDay() + 1);
-      put(r, 13, x.diaChi); put(r, 14, x.km, null, '0.00'); put(r, 15, t.tien, null, '#,##0');
+      const kT = kmTien(x);
+      put(r, 13, x.diaChi); put(r, 14, kT, null, '0.00'); put(r, 15, t.tien, null, '#,##0');
       if (x.nhan !== null && x.nhan !== undefined) put(r, 16, Math.max(0, Math.floor((x.tra - x.nhan) / 86400)));
       put(r, 17, x.xe); put(r, 18, x.giao);
-      put(r, 19, [ghiChuOf(x), t.trung ? 'Trùng khách trong ngày' : '', t.trungDon ? `Đơn đã thưởng lúc ${vnDM(t.trungDon.day)} ${hm(t.trungDon.tra)}` : '', ma && x.nv && ma !== x.nv.ma ? 'Đổi người tính' : ''].filter(Boolean).join('; '));
+      put(r, 19, [ghiChuOf(x), kT !== x.km ? `Trả check xa khách: trừ ${km1(x.km - kT)} km (app ghi ${km1(x.km)} km, tính theo ${km1(kT)} km từ điểm nhận check đến khách)` : '', t.trung ? 'Trùng khách trong ngày' : '', t.trungDon ? `Đơn đã thưởng lúc ${vnDM(t.trungDon.day)} ${hm(t.trungDon.tra)}` : '', ma && x.nv && ma !== x.nv.ma ? 'Đổi người tính' : ''].filter(Boolean).join('; '));
     });
     r++;
     put(r, 0, 'TỔNG CỘNG', T); for (let c = 1; c < 15; c++) put(r, c, '', T);
