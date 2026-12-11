@@ -47,7 +47,15 @@ table.ledger.xn-t td:last-child { white-space: normal; min-width: 220px; }
 .ng-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 12px 0; }
 .ng-chk { display: inline-flex; gap: 6px; align-items: center; font-size: 13px; color: #4b5563; }
 table.ng-table td { vertical-align: top; }
-table.ng-table td:nth-child(6), table.ng-table td:nth-child(7), table.ng-table td:nth-child(12) { text-align: left; white-space: normal; min-width: 150px; }
+table.ng-table td:nth-child(6), table.ng-table td:nth-child(7), table.ng-table td:nth-child(13) { text-align: left; white-space: normal; min-width: 150px; }
+table.ng-table td:nth-child(8) { text-align: left; white-space: normal; min-width: 180px; max-width: 240px; }
+.ng-cb { display: inline-block; font-size: 11px; padding: 1px 7px; border-radius: 999px; margin-bottom: 3px; white-space: nowrap; cursor: help; }
+.ng-cb.do { background: #fde8e8; color: #9b1c1c; font-weight: 600; }
+.ng-cb.vang { background: #fdf6b2; color: #723b13; }
+.ng-cb.xanh { background: #e1effe; color: #1e429f; }
+.ng-cb.ok { background: #def7ec; color: #03543f; }
+.ng-cb.cho { background: #f3f4f6; color: #6b7280; }
+.ng-tra { display: block; font-size: 11px; color: #6b7280; line-height: 1.35; }
 table.ng-table td:nth-child(5) { text-align: left; white-space: nowrap; font-size: 12px; }
 table.ng-table td:nth-child(3) { text-align: left; }
 table.ng-table tr.ng-off td { color: #9ca3af; }
@@ -60,7 +68,7 @@ table.ng-table select { font: inherit; font-size: 12px; padding: 2px 4px; border
 .ng-tag.bad { background: #fde8e8; color: #9b1c1c; }
 .ng-tag.moi { background: #fef3c7; color: #92400e; font-weight: 600; }
 .ng-cfg summary { cursor: pointer; font-size: 14px; }
-table.ng-table td:nth-child(13) { min-width: 220px; }
+table.ng-table td:nth-child(14) { min-width: 220px; }
 .ng-gc { width: 100%; min-width: 200px; box-sizing: border-box; font: inherit; font-size: 12px; padding: 5px 7px; border: 1px solid #e5e7eb; border-radius: 6px; background: #fff; }
 .ng-gc:not(:placeholder-shown) { background: #fffbeb; border-color: #fcd34d; }
 .ng-gc:focus { outline: 2px solid var(--navy, #1e3a8a); outline-offset: 0; background: #fff; }
@@ -255,7 +263,7 @@ button.ng-tag:hover { filter: brightness(.95); text-decoration: underline; }
             <div class="ng-xn" id="ngXn"></div>
             <div class="table-scroll">
               <table class="ledger ng-table"><thead><tr>
-                <th>Tính</th><th>Giờ trả check</th><th>Người giao</th><th>Tính cho</th><th>Mã đơn</th><th>Khách hàng</th><th>Địa điểm giao</th><th>Km</th><th>Xe</th><th>Trạng thái</th><th>Hỗ trợ</th><th>Lưu ý</th><th>Ghi chú</th>
+                <th>Tính</th><th>Giờ trả check</th><th>Người giao</th><th>Tính cho</th><th>Mã đơn</th><th>Khách hàng</th><th>Địa điểm giao</th><th title="So địa điểm trả check với địa chỉ khách">Cảnh báo nhả đơn</th><th>Km</th><th>Xe</th><th>Trạng thái</th><th>Hỗ trợ</th><th>Lưu ý</th><th>Ghi chú</th>
               </tr></thead><tbody id="ngBody"></tbody><tfoot><tr id="ngFoot"></tr></tfoot></table>
             </div>
             <p class="note" style="margin-top:10px">Dòng mờ = hệ thống <b>không</b> tick sẵn (ô tô, hoá đơn bệnh viện/công ty FB·BH, lần trả check sau của đơn đã tính) — vẫn tick được nếu chị thấy đúng. <b>Không gặp</b> = trả check không thành công, không tick được (Khách không nhận vẫn tính như T11). Mỗi đơn chỉ thưởng 1 lần; cùng người, cùng ngày, cùng khách cũng chỉ tính 1 lần.</p>
@@ -486,7 +494,7 @@ button.ng-tag:hover { filter: brightness(.95); text-decoration: underline; }
 <script src="../assets/flows.js?v=20261209a"></script>
 <script src="../assets/layout.js?v=20261205a"></script>
 <script src="app.js?v=20261209a"></script>
-<script src="ngoai-gio.js?v=20261209g"></script>
+<script src="ngoai-gio.js?v=20261211a"></script>
 <script>
 // Moi dau muc la 1 man hinh rieng, chon qua menu trai (#hash).
 (function () {

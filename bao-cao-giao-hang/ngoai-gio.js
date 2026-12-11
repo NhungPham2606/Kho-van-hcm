@@ -108,6 +108,7 @@
       tt: at('trang thai'), kien: at('ma kien hang'), don: at('ma cac don hang'), kh: at('khach hang'),
       nhanHang: at('nguoi nhan hang'), diaChi: at('dia diem nhan hang'), giao: at('nguoi giao hang'),
       nhan: at('thoi gian nhan check'), tra: at('thoi gian tra check'), xe: at('phuong tien'), km: at('quang duong'),
+      traCk: at('dia diem tra check'),
     };
   }
   function guessKy(raw, c) {
@@ -150,7 +151,7 @@
       if (pre) lyDo.push(`Đơn ${pre} (bệnh viện/công ty)`);
       out.push({
         key, tra, nhan: toSec(r[c.nhan]), day, moc, maDon, giao, nv, xe, tt, lyDo, khongTinh, donKey: donKeyOf(maDon),
-        khach: cell(r, c.nhanHang) || cell(r, c.kh), diaChi: cell(r, c.diaChi),
+        khach: cell(r, c.nhanHang) || cell(r, c.kh), diaChi: cell(r, c.diaChi), diaTra: cell(r, c.traCk),
         km: Number(r[c.km]) || 0, goiY: !!nv && !lyDo.length,
       });
     }
@@ -180,6 +181,8 @@
   let raw = null, ky = null, rows = [], loadedFor = null, fileName = null, loading = false;
   let store = { chon: {}, tinhCho: {}, duyet: {}, ghiChu: {}, chot: {}, canhBao: {} }, storeSha = null, storePath = null, changes = [];
   let curDay = null, tien = new Map(), daThuong = new Map();
+  // cảnh báo nhả đơn: script báo cáo tính sau mỗi lần tải file (data/canh-bao-nha-don/<kỳ>.json)
+  let canhBao = null;
   const norm = d => ({ chon: {}, tinhCho: {}, duyet: {}, ghiChu: {}, chot: {}, canhBao: {}, ...(d || {}) });
   // ghi chú theo khách: { <tên khách bỏ dấu>: { khach, ghiChu, luc } } — dùng chung mọi tháng
   let gcKhach = {}, gcSha = null, gcTimer = null, gcSaving = false;
@@ -428,7 +431,8 @@
       ky = wbr.ky || guessKy(raw, colsOf(raw[0]));
       if (!ky) throw new Error('không xác định được tháng của file');
       storePath = `ngoai-gio/${ky}.json`;
-      const s = await getJson(storePath);
+      const [s, cb] = await Promise.all([getJson(storePath), getJson(`data/canh-bao-nha-don/${ky}.json`).catch(() => ({ data: null }))]);
+      canhBao = cb.data;
       store = norm(s.data); storeSha = s.sha; changes = [];
       rows = buildRows(raw, ky, cfg);
       loadedFor = name; fileName = name;
@@ -471,6 +475,20 @@
     renderDay();
     renderSum();
   }
+  // ô "Cảnh báo nhả đơn": nhãn + nơi trả check (rê chuột xem lý do)
+  function cbCell(r) {
+    const tra = r.diaTra ? `<span class="ng-tra">Trả check: ${esc(r.diaTra)}</span>` : '';
+    const v = canhBao && canhBao.dong ? canhBao.dong[r.key.replace(/#\d+$/, '')] : undefined;
+    if (v === undefined) {
+      const lyDo = canhBao ? 'Dòng này có sau lần hệ thống tính gần nhất' : 'Hệ thống chưa tính cảnh báo cho tháng này';
+      return `<span class="ng-cb cho" title="${lyDo} — chờ khoảng 1 phút sau khi tải file rồi tải lại trang">Đang chờ tính</span>${tra}`;
+    }
+    if (v === '') return `<span class="ng-cb ok" title="Địa điểm trả check khớp địa chỉ khách">✓ Khớp</span>${tra}`;
+    const [muc, chiTiet, soKm] = v;
+    if (!muc) return `<span class="ng-cb ok" title="${esc(chiTiet || 'Khớp')}">✓ Khớp${soKm !== null ? ` · ${km1(soKm)} km` : ''}</span>${tra}`;
+    const cls = muc.startsWith('⚠') ? 'do' : muc.startsWith('?') ? 'vang' : 'xanh';
+    return `<span class="ng-cb ${cls}" title="${esc(chiTiet || muc)}">${esc(muc)}${soKm !== null && soKm !== undefined ? ` · ${km1(soKm)} km` : ''}</span>${tra}`;
+  }
   function renderDay() {
     if (!curDay) { $('ngDayCard').hidden = true; return; }
     $('ngDayCard').hidden = false;
@@ -502,12 +520,12 @@
         <td><input type="checkbox" data-tick${on ? ' checked' : ''}${r.khongTinh ? ' disabled title="Trả check không thành công — không tính"' : ''} aria-label="Tính ngoài giờ"></td>
         <td>${hm(r.tra)}</td><td>${esc(r.giao)}</td>
         <td><select data-cho>${opts(ma)}</select></td>
-        <td>${r.maDon.split(/\s*,\s*/).map(esc).join('<br>')}</td><td>${esc(r.khach)}</td><td>${esc(r.diaChi)}</td>
+        <td>${r.maDon.split(/\s*,\s*/).map(esc).join('<br>')}</td><td>${esc(r.khach)}</td><td>${esc(r.diaChi)}</td><td>${cbCell(r)}</td>
         <td>${km1(r.km)}</td><td>${esc(r.xe)}</td><td>${esc(r.tt)}</td>
         <td>${on && t ? money(t.tien) : ''}</td><td>${tags.join(' ')}</td>
         <td><input type="text" class="ng-gc" data-gc value="${esc(ghiChuOf(r))}" title="${esc(ghiChuOf(r))}" placeholder="Ghi chú…" maxlength="300" aria-label="Ghi chú"></td></tr>`;
-    }).join('') || '<tr><td colspan="13" class="note" style="text-align:center;padding:18px">Không có dòng nào</td></tr>';
-    $('ngFoot').innerHTML = `<td colspan="10" style="text-align:left">Ngày ${vnDM(curDay)}: tính ${nOn}/${list.length} lần</td><td>${money(sOn)}</td><td></td><td></td>`;
+    }).join('') || '<tr><td colspan="14" class="note" style="text-align:center;padding:18px">Không có dòng nào</td></tr>';
+    $('ngFoot').innerHTML = `<td colspan="11" style="text-align:left">Ngày ${vnDM(curDay)}: tính ${nOn}/${list.length} lần</td><td>${money(sOn)}</td><td></td><td></td>`;
     renderXn();
   }
   function tongTheoNV() {
