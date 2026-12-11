@@ -269,6 +269,7 @@ button.ng-tag:hover { filter: brightness(.95); text-decoration: underline; }
             <p class="note" style="margin-top:10px">Dòng mờ = hệ thống <b>không</b> tick sẵn (ô tô, hoá đơn bệnh viện/công ty FB·BH, lần trả check sau của đơn đã tính) — vẫn tick được nếu chị thấy đúng. <b>Không gặp</b> = trả check không thành công, không tick được (Khách không nhận vẫn tính như T11). Mỗi đơn chỉ thưởng 1 lần; cùng người, cùng ngày, cùng khách cũng chỉ tính 1 lần.</p>
             <p class="note" style="margin-top:4px"><b>Mail xác nhận:</b> mỗi người có chuyến được tính trong ngày nhận 1 mail (bảng chuyến, km, tiền hỗ trợ) có 2 nút <b>Xác nhận đúng</b> / <b>Báo sai</b>; trả lời hiện ở khung ✉ phía trên (hệ thống tự đọc lúc 7:30, 11h, 14h, 17h, 20h; quá 2 ngày chưa trả lời thì tự nhắc 1 lần). Sửa tick sau khi gửi → khung báo "số liệu đã đổi", bấm gửi lại.</p>
             <p class="note" style="margin-top:4px"><b>Ghi chú</b> gắn theo khách hàng: gõ một lần (Enter hoặc bấm ra ngoài là lưu), sau này khách đó xuất hiện ở ngày/tháng nào cũng tự hiện lại. Xoá trắng ô = bỏ ghi chú của khách đó.</p>
+            <p class="note" style="margin-top:4px"><b>Cảnh báo nhả đơn</b> so địa điểm trả check với địa chỉ khách. Số <b>≈ km</b> là khoảng cách ước tính từ địa chỉ chữ (phần mềm chưa xuất tọa độ trả check), chỉ ghi khi chắc chắn vượt sai số; rê chuột lên nhãn để xem chi tiết và sai số. Dữ liệu bản đồ © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>.</p>
           </div>
 
           <div class="card">
@@ -494,7 +495,7 @@ button.ng-tag:hover { filter: brightness(.95); text-decoration: underline; }
 <script src="../assets/flows.js?v=20261209a"></script>
 <script src="../assets/layout.js?v=20261205a"></script>
 <script src="app.js?v=20261209a"></script>
-<script src="ngoai-gio.js?v=20261211a"></script>
+<script src="ngoai-gio.js?v=20261212a"></script>
 <script>
 // Moi dau muc la 1 man hinh rieng, chon qua menu trai (#hash).
 (function () {

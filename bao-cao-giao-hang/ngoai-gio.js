@@ -484,10 +484,12 @@
       return `<span class="ng-cb cho" title="${lyDo} — chờ khoảng 1 phút sau khi tải file rồi tải lại trang">Đang chờ tính</span>${tra}`;
     }
     if (v === '') return `<span class="ng-cb ok" title="Địa điểm trả check khớp địa chỉ khách">✓ Khớp</span>${tra}`;
-    const [muc, chiTiet, soKm] = v;
-    if (!muc) return `<span class="ng-cb ok" title="${esc(chiTiet || 'Khớp')}">✓ Khớp${soKm !== null ? ` · ${km1(soKm)} km` : ''}</span>${tra}`;
+    // v[3] = sai số (km) khi km chỉ ước tính từ địa chỉ (OpenStreetMap) -> hiện "≈"
+    const [muc, chiTiet, soKm, saiSo] = v;
+    const kmTxt = soKm === null || soKm === undefined ? '' : ` · ${saiSo ? '≈' : ''}${km1(soKm)} km`;
+    if (!muc) return `<span class="ng-cb ok" title="${esc(chiTiet || 'Khớp')}">✓ Khớp${kmTxt}</span>${tra}`;
     const cls = muc.startsWith('⚠') ? 'do' : muc.startsWith('?') ? 'vang' : 'xanh';
-    return `<span class="ng-cb ${cls}" title="${esc(chiTiet || muc)}">${esc(muc)}${soKm !== null && soKm !== undefined ? ` · ${km1(soKm)} km` : ''}</span>${tra}`;
+    return `<span class="ng-cb ${cls}" title="${esc(chiTiet || muc)}">${esc(muc)}${kmTxt}</span>${tra}`;
   }
   function renderDay() {
     if (!curDay) { $('ngDayCard').hidden = true; return; }
