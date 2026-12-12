@@ -6,7 +6,7 @@
 //  - Đạt khi giờ trả check > mốc (thứ 7: 12:00, ngày khác: 17:16)
 //  - Mức hỗ trợ theo Quãng đường: ≤ 2 km 20.000đ, ≤ 5 km 30.000đ, còn lại 50.000đ
 //    (dòng "Trả check xa khách": theo km từ điểm nhận check đến khách nếu nhỏ hơn — trừ km check sai, 11/12/2026;
-//     dòng "Trả check tại kho": 0đ, bấm "Vẫn tính" để tính lại)
+//     dòng "Trả check tại kho": 0đ, bấm "Vẫn tính" để tính lại; km thực chị ghi trong Ghi chú được ưu tiên, 12/12/2026)
 //  - Cùng người + cùng ngày trả check + cùng người nhận hàng → chỉ tính 1 lần
 //  - Không tick sẵn: không phải xe máy, "Không gặp", đơn FB/BH/PD (bệnh viện/công ty)
 // Ghi chú gắn theo KHÁCH HÀNG (ngoai-gio/ghi-chu-khach.json, khoá = tên người nhận hàng bỏ dấu):
@@ -205,7 +205,22 @@
   // nhận check đến vị trí KHÁCH, do script báo cáo ước tính (data/canh-bao-nha-don, phần tử thứ 5 của dòng).
   // Chỉ trừ, không cộng thêm; bấm "Không trừ" ở từng dòng để giữ km phần mềm (store.khongTru).
   const cbOf = r => (canhBao && canhBao.dong ? canhBao.dong[r.key.replace(/#\d+$/, '')] : undefined);
+  // Km thực chị ghi trong cột Ghi chú (vd "KM thực từ cty đến kh 2.5km", 12/12/2026): đoạn có "thực"/"cty"/"tới khách"
+  // + số km -> số km cuối cùng của đoạn đó. Ưu tiên hơn km hệ thống ước tính; vẫn chỉ trừ, không cộng.
+  function kmGhiChu(r) {
+    let kq = null;
+    for (const doan of fold(ghiChuOf(r)).split(/[;,\n]/)) {
+      if (!/thuc|cty|cong ty|toi khach|den khach/.test(doan)) continue;
+      for (const m of doan.matchAll(/(\d+(?:[.,]\d+)?)\s*km\b/g)) kq = parseFloat(m[1].replace(',', '.'));
+    }
+    return kq;
+  }
   function truKm(r) {
+    const g = kmGhiChu(r);
+    if (g !== null) {
+      const tru = g < r.km ? r.km - g : 0;
+      return { tru, kmThuc: g, ghiChu: true, tat: !!tru && store.khongTru[r.key] === 1 };
+    }
     const v = cbOf(r), x = Array.isArray(v) ? v[4] : null;
     if (!x) return null;
     if (x.khong) return { khong: x.khong };
@@ -522,11 +537,12 @@
     const t = truKm(r);
     if (!t) return '';
     if (t.khong) return `<span class="ng-tra" title="${esc(t.khong)} — giữ km phần mềm">chưa ước tính được</span>`;
-    const uoc = `Km thực ≈ ${km1(t.kmThuc)} km (±${km1(t.saiSo)}) = đường chim bay từ điểm nhận check (${esc(r.diaNhan || '—')}; lấy theo ${esc(t.nguon)}) đến vị trí khách.`;
-    if (!t.tru) return `<span class="ng-tra" title="${uoc} Không nhỏ hơn km phần mềm ${km1(r.km)} km → không trừ.">không trừ<br>(km thực ≈ ${km1(t.kmThuc)})</span>`;
+    const uoc = t.ghiChu ? `Km thực ${km1(t.kmThuc)} km theo ghi chú của chị (từ công ty đến khách).`
+      : `Km thực ≈ ${km1(t.kmThuc)} km (±${km1(t.saiSo)}) = đường chim bay từ điểm nhận check (${esc(r.diaNhan || '—')}; lấy theo ${esc(t.nguon)}) đến vị trí khách.`;
+    if (!t.tru) return `<span class="ng-tra" title="${uoc} Không nhỏ hơn km phần mềm ${km1(r.km)} km → không trừ.">không trừ<br>(km thực ${t.ghiChu ? '' : '≈ '}${km1(t.kmThuc)}${t.ghiChu ? ', ghi chú' : ''})</span>`;
     const giai = `${uoc} Km phần mềm ${km1(r.km)} km đo tới điểm trả check (sai chỗ) → trừ ${km1(t.tru)} km, tính tiền theo ${km1(t.kmThuc)} km.`;
     if (t.tat) return `<span class="ng-tru tat" title="${giai} Chị đã chọn KHÔNG trừ dòng này.">−${km1(t.tru)}</span><span class="ng-tra">đã bỏ trừ</span><button type="button" class="ng-bo" data-khongtru title="Trừ lại theo km thực">Trừ lại</button>`;
-    return `<span class="ng-tru" title="${giai}">−${km1(t.tru)}</span><span class="ng-tra">tính ${km1(t.kmThuc)} km</span><button type="button" class="ng-bo" data-khongtru title="Giữ km phần mềm cho dòng này (vd chị đã kiểm tra, trả check đúng chỗ)">Không trừ</button>`;
+    return `<span class="ng-tru" title="${giai}">−${km1(t.tru)}</span><span class="ng-tra">tính ${km1(t.kmThuc)} km${t.ghiChu ? ' (ghi chú)' : ''}</span><button type="button" class="ng-bo" data-khongtru title="Giữ km phần mềm cho dòng này (vd chị đã kiểm tra, trả check đúng chỗ)">Không trừ</button>`;
   }
   function renderDay() {
     if (!curDay) { $('ngDayCard').hidden = true; return; }
@@ -842,7 +858,7 @@
         const t = tien.get(r.key) || { tien: 0 }, k = kmTien(r);
         return {
           tra: hm(r.tra), maDon: r.maDon, khach: r.khach, diaChi: r.diaChi, km: Math.round(k * 100) / 100, tien: t.tien,
-          ...(k !== r.km ? { kmGoc: Math.round(r.km * 100) / 100 } : {}),
+          ...(k !== r.km ? { kmGoc: Math.round(r.km * 100) / 100, kmLyDo: kmGhiChu(r) !== null ? 'Nhả sai địa điểm — tính theo km thực từ công ty đến khách' : 'Trả check xa địa chỉ khách — tính theo km từ điểm nhận check đến khách' } : {}),
           ghiChu: ghiChuOf(r),
           lyDo0: t.kho ? 'Trả check tại kho — không tính hỗ trợ' : t.trungDon ? `Đơn đã tính lúc ${vnDM(t.trungDon.day)} ${hm(t.trungDon.tra)}` : t.trung ? 'Cùng khách trong ngày — tính 1 lần' : '',
         };
@@ -1087,7 +1103,7 @@
       put(r, 13, x.diaChi); put(r, 14, kT, null, '0.00'); put(r, 15, t.tien, null, '#,##0');
       if (x.nhan !== null && x.nhan !== undefined) put(r, 16, Math.max(0, Math.floor((x.tra - x.nhan) / 86400)));
       put(r, 17, x.xe); put(r, 18, x.giao);
-      put(r, 19, [ghiChuOf(x), t.kho ? 'Trả check tại kho: không tính hỗ trợ' : '', kT !== x.km ? `Trả check xa khách: trừ ${km1(x.km - kT)} km (app ghi ${km1(x.km)} km, tính theo ${km1(kT)} km từ điểm nhận check đến khách)` : '', t.trung ? 'Trùng khách trong ngày' : '', t.trungDon ? `Đơn đã thưởng lúc ${vnDM(t.trungDon.day)} ${hm(t.trungDon.tra)}` : '', ma && x.nv && ma !== x.nv.ma ? 'Đổi người tính' : ''].filter(Boolean).join('; '));
+      put(r, 19, [ghiChuOf(x), t.kho ? 'Trả check tại kho: không tính hỗ trợ' : '', kT !== x.km ? (kmGhiChu(x) !== null ? `Nhả sai km: trừ ${km1(x.km - kT)} km (app ghi ${km1(x.km)} km, tính theo km thực ${km1(kT)} km trong ghi chú)` : `Trả check xa khách: trừ ${km1(x.km - kT)} km (app ghi ${km1(x.km)} km, tính theo ${km1(kT)} km từ điểm nhận check đến khách)`) : '', t.trung ? 'Trùng khách trong ngày' : '', t.trungDon ? `Đơn đã thưởng lúc ${vnDM(t.trungDon.day)} ${hm(t.trungDon.tra)}` : '', ma && x.nv && ma !== x.nv.ma ? 'Đổi người tính' : ''].filter(Boolean).join('; '));
     });
     r++;
     put(r, 0, 'TỔNG CỘNG', T); for (let c = 1; c < 15; c++) put(r, c, '', T);

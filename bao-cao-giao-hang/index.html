@@ -311,7 +311,7 @@ button.ng-tag:hover { filter: brightness(.95); text-decoration: underline; }
             <p class="note" style="margin-top:4px"><b>Mail xác nhận:</b> mỗi người có chuyến được tính trong ngày nhận 1 mail (bảng chuyến, km, tiền hỗ trợ) có 2 nút <b>Xác nhận đúng</b> / <b>Báo sai</b>; trả lời hiện ở khung ✉ phía trên (hệ thống tự đọc lúc 7:30, 11h, 14h, 17h, 20h; quá 2 ngày chưa trả lời thì tự nhắc 1 lần). Sửa tick sau khi gửi → khung báo "số liệu đã đổi", bấm gửi lại.</p>
             <p class="note" style="margin-top:4px"><b>Ghi chú</b> gắn theo khách hàng: gõ một lần (Enter hoặc bấm ra ngoài là lưu), sau này khách đó xuất hiện ở ngày/tháng nào cũng tự hiện lại. Xoá trắng ô = bỏ ghi chú của khách đó.</p>
             <p class="note" style="margin-top:4px"><b>Cảnh báo nhả đơn</b> so địa điểm trả check với địa chỉ khách. Số <b>≈ km</b> là khoảng cách ước tính từ địa chỉ chữ (phần mềm chưa xuất tọa độ trả check), chỉ ghi khi chắc chắn vượt sai số; rê chuột lên nhãn để xem chi tiết và sai số. Dữ liệu bản đồ © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>.</p>
-            <p class="note" style="margin-top:4px"><b>Trừ km check sai:</b> cột Km là quãng đường phần mềm ghi = đường chim bay từ <b>điểm nhận check</b> đến <b>điểm trả check</b>. Dòng <b>⚠ Trả check xa khách</b> được tính tiền theo <b>km thực</b> = đường chim bay từ điểm nhận check đến <b>vị trí khách</b> (hệ thống ước tính, rê chuột để xem nguồn và sai số); chỉ trừ khi km thực nhỏ hơn km phần mềm, không cộng thêm. Dòng không xác định được điểm nhận check thì giữ km phần mềm. Bấm <b>Không trừ</b> nếu chị đã kiểm tra thấy trả check đúng chỗ.<br><b>Trả check tại kho:</b> dòng <b>⚠ Trả check tại kho</b> (bấm trả check ngay tại kho — HCM, Cần Thơ, Nha Trang… — trong khi khách ở nơi khác) <b>không tính hỗ trợ</b> (0đ) và không chiếm lượt thưởng của đơn đó; bấm <b>Vẫn tính</b> nếu chị đã kiểm tra có giao thật.</p>
+            <p class="note" style="margin-top:4px"><b>Trừ km check sai:</b> cột Km là quãng đường phần mềm ghi = đường chim bay từ <b>điểm nhận check</b> đến <b>điểm trả check</b>. Dòng <b>⚠ Trả check xa khách</b> được tính tiền theo <b>km thực</b> = đường chim bay từ điểm nhận check đến <b>vị trí khách</b> (hệ thống ước tính, rê chuột để xem nguồn và sai số); chỉ trừ khi km thực nhỏ hơn km phần mềm, không cộng thêm. Dòng không xác định được điểm nhận check thì giữ km phần mềm. Nếu chị ghi km thực vào cột <b>Ghi chú</b> (vd "KM thực từ cty đến kh 2.5km"), hệ thống tính theo số km đó cho mọi chuyến của khách này (ưu tiên hơn km ước tính, chỉ trừ khi nhỏ hơn km phần mềm). Bấm <b>Không trừ</b> nếu chị đã kiểm tra thấy trả check đúng chỗ.<br><b>Trả check tại kho:</b> dòng <b>⚠ Trả check tại kho</b> (bấm trả check ngay tại kho — HCM, Cần Thơ, Nha Trang… — trong khi khách ở nơi khác) <b>không tính hỗ trợ</b> (0đ) và không chiếm lượt thưởng của đơn đó; bấm <b>Vẫn tính</b> nếu chị đã kiểm tra có giao thật.</p>
           </div>
 
           <div class="card">
@@ -537,7 +537,7 @@ button.ng-tag:hover { filter: brightness(.95); text-decoration: underline; }
 <script src="../assets/flows.js?v=20261209a"></script>
 <script src="../assets/layout.js?v=20261205a"></script>
 <script src="app.js?v=20261211y"></script>
-<script src="ngoai-gio.js?v=20261212c"></script>
+<script src="ngoai-gio.js?v=20261212d"></script>
 <script src="nguoi-xem.js?v=20261211y"></script>
 <script>
 // Moi dau muc la 1 man hinh rieng, chon qua menu trai (#hash).
