@@ -5,7 +5,8 @@
 // Quy tắc theo sheet "Ngoài giờ T11.2026_FINAL" chị làm tay:
 //  - Đạt khi giờ trả check > mốc (thứ 7: 12:00, ngày khác: 17:16)
 //  - Mức hỗ trợ theo Quãng đường: ≤ 2 km 20.000đ, ≤ 5 km 30.000đ, còn lại 50.000đ
-//    (dòng "Trả check xa khách": theo km từ điểm nhận check đến khách nếu nhỏ hơn — trừ km check sai, 11/12/2026)
+//    (dòng "Trả check xa khách": theo km từ điểm nhận check đến khách nếu nhỏ hơn — trừ km check sai, 11/12/2026;
+//     dòng "Trả check tại kho": 0đ, bấm "Vẫn tính" để tính lại)
 //  - Cùng người + cùng ngày trả check + cùng người nhận hàng → chỉ tính 1 lần
 //  - Không tick sẵn: không phải xe máy, "Không gặp", đơn FB/BH/PD (bệnh viện/công ty)
 // Ghi chú gắn theo KHÁCH HÀNG (ngoai-gio/ghi-chu-khach.json, khoá = tên người nhận hàng bỏ dấu):
@@ -212,6 +213,11 @@
     return { tru, kmThuc: x.kmThuc, saiSo: x.saiSo, nguon: x.nguon, tat: !!tru && store.khongTru[r.key] === 1 };
   }
   const kmTien = r => { const t = truKm(r); return t && t.tru && !t.tat ? t.kmThuc : r.km; };
+  // Trả check bấm ngay tại kho, khách ở nơi khác (chị chốt 11/12/2026: "KHÔNG TÍNH THƯỞNG DO CHECK TẠI ĐỊA ĐIỂM
+  // KHO") -> 0đ, không chiếm lượt "đơn chỉ thưởng 1 lần"/"cùng khách trong ngày". "Vẫn tính" = store.khongTru.
+  const MUC_KHO = '⚠ Trả check tại kho';
+  const taiKho = r => { const v = cbOf(r); return Array.isArray(v) && v[0] === MUC_KHO; };
+  const boTaiKho = r => taiKho(r) && store.khongTru[r.key] !== 1;
   function tinhTien() {
     tien = new Map();
     // theo thứ tự thời gian (rows đã sắp): đơn đã thưởng rồi -> 0đ; cùng người + ngày + khách -> 0đ
@@ -219,6 +225,7 @@
     const seen = new Set();
     daThuong = new Map();   // khoá đơn -> lần đầu tiên được tick (đơn chỉ thưởng 1 lần)
     for (const x of on) {
+      if (boTaiKho(x.r)) { tien.set(x.r.key, { tien: 0, goc: mucTien(x.r.km), kho: true }); continue; }
       const truoc = daThuong.get(x.r.donKey);
       if (truoc) { tien.set(x.r.key, { tien: 0, trungDon: truoc }); continue; }
       daThuong.set(x.r.donKey, x.r);
@@ -507,6 +514,11 @@
   }
   // ô "Trừ km check sai"
   function truCell(r) {
+    if (taiKho(r)) {
+      const giai = `${esc(cbOf(r)[1] || '')} → không tính hỗ trợ ngoài giờ.`;
+      if (store.khongTru[r.key] === 1) return `<span class="ng-tru tat" title="${giai} Chị đã chọn VẪN TÍNH dòng này.">tại kho</span><span class="ng-tra">vẫn tính</span><button type="button" class="ng-bo" data-khongtru title="Không tính dòng này (trả check tại kho)">Không tính</button>`;
+      return `<span class="ng-tru" title="${giai}">tại kho</span><span class="ng-tra">không tính</span><button type="button" class="ng-bo" data-khongtru title="Vẫn tính tiền cho dòng này (vd chị đã kiểm tra, có giao thật)">Vẫn tính</button>`;
+    }
     const t = truKm(r);
     if (!t) return '';
     if (t.khong) return `<span class="ng-tra" title="${esc(t.khong)} — giữ km phần mềm">chưa ước tính được</span>`;
@@ -537,6 +549,7 @@
       r.lyDo.forEach(l => tags.push(`<span class="ng-tag bad">${esc(l)}</span>`));
       if (isMoi(r)) tags.push('<span class="ng-tag moi">Mới — có sau khi duyệt</span>');
       canhChuaXem().filter(c => c.key === r.key && c.loai === 'doi').forEach(c => tags.push(`<span class="ng-tag warn">⚠ Khác lúc duyệt: ${esc(c.noiDung)}</span>`));
+      if (on && t && t.kho) tags.push('<span class="ng-tag warn">Trả check tại kho — 0đ</span>');
       if (on && t && t.trung) tags.push('<span class="ng-tag warn">Trùng khách trong ngày — 0đ</span>');
       if (on && t && t.trungDon) tags.push(`<span class="ng-tag warn">Đơn đã thưởng lúc ${vnDM(t.trungDon.day)} ${hm(t.trungDon.tra)} — 0đ</span>`);
       else if (!on && daThuong.has(r.donKey) && daThuong.get(r.donKey) !== r) { const p = daThuong.get(r.donKey); tags.push(`<span class="ng-tag">Đơn đã tính ở lần ${vnDM(p.day)} ${hm(p.tra)}</span>`); }
@@ -831,7 +844,7 @@
           tra: hm(r.tra), maDon: r.maDon, khach: r.khach, diaChi: r.diaChi, km: Math.round(k * 100) / 100, tien: t.tien,
           ...(k !== r.km ? { kmGoc: Math.round(r.km * 100) / 100 } : {}),
           ghiChu: ghiChuOf(r),
-          lyDo0: t.trungDon ? `Đơn đã tính lúc ${vnDM(t.trungDon.day)} ${hm(t.trungDon.tra)}` : t.trung ? 'Cùng khách trong ngày — tính 1 lần' : '',
+          lyDo0: t.kho ? 'Trả check tại kho — không tính hỗ trợ' : t.trungDon ? `Đơn đã tính lúc ${vnDM(t.trungDon.day)} ${hm(t.trungDon.tra)}` : t.trung ? 'Cùng khách trong ngày — tính 1 lần' : '',
         };
       });
       return { ma, ten: tenOf(ma) || ma, email: emailOf(ma), moc: mocNgay(d), chuyen, tong: chuyen.reduce((s, c) => s + c.tien, 0) };
@@ -1074,7 +1087,7 @@
       put(r, 13, x.diaChi); put(r, 14, kT, null, '0.00'); put(r, 15, t.tien, null, '#,##0');
       if (x.nhan !== null && x.nhan !== undefined) put(r, 16, Math.max(0, Math.floor((x.tra - x.nhan) / 86400)));
       put(r, 17, x.xe); put(r, 18, x.giao);
-      put(r, 19, [ghiChuOf(x), kT !== x.km ? `Trả check xa khách: trừ ${km1(x.km - kT)} km (app ghi ${km1(x.km)} km, tính theo ${km1(kT)} km từ điểm nhận check đến khách)` : '', t.trung ? 'Trùng khách trong ngày' : '', t.trungDon ? `Đơn đã thưởng lúc ${vnDM(t.trungDon.day)} ${hm(t.trungDon.tra)}` : '', ma && x.nv && ma !== x.nv.ma ? 'Đổi người tính' : ''].filter(Boolean).join('; '));
+      put(r, 19, [ghiChuOf(x), t.kho ? 'Trả check tại kho: không tính hỗ trợ' : '', kT !== x.km ? `Trả check xa khách: trừ ${km1(x.km - kT)} km (app ghi ${km1(x.km)} km, tính theo ${km1(kT)} km từ điểm nhận check đến khách)` : '', t.trung ? 'Trùng khách trong ngày' : '', t.trungDon ? `Đơn đã thưởng lúc ${vnDM(t.trungDon.day)} ${hm(t.trungDon.tra)}` : '', ma && x.nv && ma !== x.nv.ma ? 'Đổi người tính' : ''].filter(Boolean).join('; '));
     });
     r++;
     put(r, 0, 'TỔNG CỘNG', T); for (let c = 1; c < 15; c++) put(r, c, '', T);
