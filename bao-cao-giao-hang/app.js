@@ -100,6 +100,7 @@
     $('ltCard').hidden = !connected;
     $('xnCard').hidden = !connected;
     $('ngCard').hidden = !connected;
+    if ($('ctCard')) $('ctCard').hidden = !connected;
   }
   // Token co GHI duoc khong? repo.permissions la quyen cua TAI KHOAN (chu kho luon push=true), khong phai
   // cua token -> thu tao 1 nhanh voi sha gia (0000…): token chi doc bi 403/404, token ghi duoc bi 422
@@ -608,6 +609,7 @@
     if (id === 'luu-tru' && !files.length) refreshList();
     if (id === 'xac-nhan' && !xnLoaded) loadXacNhan();
     if (id === 'ngoai-gio') document.dispatchEvent(new CustomEvent('kvh:ngoai-gio'));
+    if (id === 'chi-tiet-ngay') document.dispatchEvent(new CustomEvent('kvh:chi-tiet-ngay'));
   }
   document.addEventListener('kvh:section', e => loadSectionData(e.detail));
 

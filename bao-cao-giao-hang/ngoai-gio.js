@@ -207,9 +207,10 @@
   const cbOf = r => (canhBao && canhBao.dong ? canhBao.dong[r.key.replace(/#\d+$/, '')] : undefined);
   // Km thực chị ghi trong cột Ghi chú (vd "KM thực từ cty đến kh 2.5km", 12/12/2026): đoạn có "thực"/"cty"/"tới khách"
   // + số km -> số km cuối cùng của đoạn đó. Ưu tiên hơn km hệ thống ước tính; vẫn chỉ trừ, không cộng.
-  function kmGhiChu(r) {
+  const kmGhiChu = r => kmTrongGhiChu(ghiChuOf(r));
+  function kmTrongGhiChu(text) {
     let kq = null;
-    for (const doan of fold(ghiChuOf(r)).split(/[;,\n]/)) {
+    for (const doan of fold(text).split(/[;,\n]/)) {
       if (!/thuc|cty|cong ty|toi khach|den khach/.test(doan)) continue;
       for (const m of doan.matchAll(/(\d+(?:[.,]\d+)?)\s*km\b/g)) kq = parseFloat(m[1].replace(',', '.'));
     }
@@ -1123,4 +1124,6 @@
   // ------------------------------------------------------------ nối với trang
   document.addEventListener('kvh:ngoai-gio', () => { fillFiles(); load($('ngFile').value); });
   document.addEventListener('kvh:data-changed', () => { loadedFor = null; });
+  // dùng chung cho mục "Chi tiết giao hàng ngày" (chi-tiet-ngay.js)
+  window.KVH_NG = { readWorkbook, colsOf, guessKy, getJson, toSec, fold, esc, km1, money, dayOf, fullOf, hm, vnDay, vnDM, thuOf, mocSec, mocText, nowText, kmTrongGhiChu, DEF_CFG, CFG_PATH, GC_PATH };
 })();

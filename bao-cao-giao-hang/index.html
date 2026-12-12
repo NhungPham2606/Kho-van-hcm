@@ -88,6 +88,25 @@ button.ng-tag { border: 0; cursor: pointer; font: inherit; font-size: 11px; }
 button.ng-tag:hover { filter: brightness(.95); text-decoration: underline; }
 .ng-bo { font-size: 12px; padding: 2px 8px; border: 1px solid #e5e7eb; border-radius: 6px; background: #fff; color: #9b1c1c; cursor: pointer; }
 .ng-bo:hover { background: #fde8e8; }
+table.ledger.ct-sum td:first-child, table.ledger.ct-sum th:first-child { text-align: left; }
+table.ledger.ct-sum tr.ct-chon td { background: #eef4ff; }
+.ct-ten, .ct-so { color: #1e429f; text-decoration: none; font-weight: 600; }
+.ct-ten:hover, .ct-so:hover { text-decoration: underline; }
+.ct-0 { color: #9ca3af; }
+td.ct-tl { white-space: nowrap; text-align: left; }
+.ct-bar { display: inline-block; width: 60px; height: 8px; border-radius: 4px; background: #f3f4f6; margin-right: 6px; vertical-align: middle; overflow: hidden; }
+.ct-bar i { display: block; height: 100%; background: #e02424; }
+.ct-bar.km i { background: #d97706; }
+.ct-sel { font: inherit; font-size: 13px; padding: 5px 8px; border: 1px solid #d1d5db; border-radius: 6px; background: #fff; }
+input.ct-sel { min-width: 240px; }
+table.ct-table td { vertical-align: top; }
+table.ct-table td:nth-child(2) { text-align: left; }
+table.ct-table td:nth-child(3) { text-align: left; white-space: nowrap; font-size: 12px; }
+table.ct-table td:nth-child(4), table.ct-table td:nth-child(5) { text-align: left; white-space: normal; min-width: 150px; }
+table.ct-table td:nth-child(6) { text-align: left; white-space: normal; min-width: 180px; max-width: 240px; }
+table.ct-table td:nth-child(12) { min-width: 140px; }
+table.ct-table td.ct-gc { text-align: left; white-space: normal; min-width: 160px; font-size: 12px; color: #92400e; }
+table.ct-table tr.ct-sai { background: #fff7f7; }
 </style>
 </head>
 <body>
@@ -362,6 +381,63 @@ button.ng-tag:hover { filter: brightness(.95); text-decoration: underline; }
         </div>
       </section>
 
+      <section id="chi-tiet-ngay" data-title="Chi tiết giao hàng ngày" hidden>
+        <div class="sec-head"><div class="sec-no">CT</div><div>
+          <h2>Chi tiết giao hàng ngày <span class="who manual">Người kiểm tra</span></h2>
+          <p>Mọi lần trả check trong ngày của từng nhân viên (<b>cả trong giờ lẫn ngoài giờ</b>), so địa điểm trả check với địa chỉ khách giống bảng Ngoài giờ — để xem <b>tỷ lệ nhả sai, lệch km</b> mỗi ngày và nhắc nhở nhân viên. Mục này chỉ để xem, không ảnh hưởng điểm hay lương.</p>
+        </div></div>
+        <div class="need-connect" data-need-connect hidden>Chưa kết nối hệ thống — <a href="#cap-nhat">sang mục Cập nhật dữ liệu để kết nối</a> (làm 1 lần trên mỗi máy).</div>
+        <div id="ctCard" hidden>
+          <div class="card">
+            <div class="up-head">
+              <label class="kq-pick">File: <select id="ctFile"></select></label>
+              <span class="note" id="ctInfo"></span>
+              <button type="button" class="linkbtn" id="ctReload">Tải lại</button>
+            </div>
+            <div class="summary-row" id="ctTiles" style="margin-top:14px"></div>
+            <div class="ng-days" id="ctDays"></div>
+          </div>
+
+          <div class="card">
+            <div class="up-head">
+              <h2 id="ctSumTitle"></h2>
+              <button type="button" class="primary" id="ctXuat">Tải Excel (.xlsx)</button>
+            </div>
+            <div class="table-wrap" style="margin-top:10px"><table class="ledger ct-sum">
+              <thead><tr id="ctSumHead"></tr></thead><tbody id="ctSum"></tbody><tfoot><tr id="ctSumFoot"></tr></tfoot>
+            </table></div>
+            <p class="note" style="margin-top:8px"><b>Tỷ lệ ⚠</b> = số lần có cảnh báo ⚠ (khác địa chỉ, lệch số nhà, xa khách, tại kho) / số lần đối chiếu được — không tính dòng <b>? Chưa đối chiếu</b> (địa điểm trả check chỉ có phường/thành phố) và <b>Đang chờ tính</b>. <b>⚠ Khác địa chỉ</b> chỉ so <b>tên đường</b> trong địa điểm trả check với địa chỉ khách (phần mềm lấy tên đường gần điểm bấm nên đứng ở đầu hẻm, góc đường cũng có thể bị báo) → nên rê chuột xem lý do trước khi nhắc nhở. <b>Tỷ lệ lệch km</b> chỉ tính các lần đã đo được km (<b>⚠ Xa khách</b>: cách khách hơn 0,5 km ngoài sai số; <b>⚠ Tại kho</b>) nên chắc chắn hơn. <b>Gửi xe</b> (gửi xe đi tỉnh, chành) không tính là sai. Bấm vào tên hoặc con số để xem các dòng đó ở bảng dưới. File Excel gồm bảng tỷ lệ này và các dòng chi tiết đang lọc.</p>
+          </div>
+
+          <div class="card" id="ctDetCard">
+            <div class="up-head"><h2 id="ctDetTitle"></h2></div>
+            <div class="ng-bar">
+              <select id="ctNv" class="ct-sel" aria-label="Nhân viên"></select>
+              <select id="ctLoai" class="ct-sel" aria-label="Loại cảnh báo">
+                <option value="">Mọi lần trả check</option>
+                <option value="sai">Chỉ dòng ⚠ (nhả sai)</option>
+                <option value="khac">⚠ Khác địa chỉ</option>
+                <option value="lech">⚠ Lệch số nhà</option>
+                <option value="xa">⚠ Trả check xa khách</option>
+                <option value="kho">⚠ Trả check tại kho</option>
+                <option value="lech-km">Có km lệch</option>
+                <option value="guixe">Gửi xe</option>
+                <option value="ro">? Chưa đối chiếu</option>
+                <option value="khop">✓ Khớp</option>
+                <option value="cho">Đang chờ tính</option>
+              </select>
+              <input type="search" id="ctTim" class="ct-sel" placeholder="Tìm mã đơn, khách, địa chỉ…" aria-label="Tìm">
+            </div>
+            <div class="table-scroll">
+              <table class="ledger ct-table"><thead><tr>
+                <th>Giờ trả check</th><th>Người giao</th><th>Mã đơn</th><th>Khách hàng</th><th>Địa điểm giao</th><th title="So địa điểm trả check với địa chỉ khách">Cảnh báo nhả đơn</th><th title="Quãng đường phần mềm ghi = đường chim bay từ điểm nhận check đến điểm trả check">Km</th><th title="Km thực đến khách: chị ghi trong Ghi chú, hoặc hệ thống ước tính (dòng trả check xa khách)">Km thực</th><th title="Km phần mềm ghi dư so với km thực (phần chắc chắn: km ước tính + sai số)">Km lệch</th><th>Xe</th><th>Trạng thái</th><th>Lưu ý</th><th>Ghi chú</th>
+              </tr></thead><tbody id="ctBody"></tbody><tfoot><tr id="ctFoot"></tr></tfoot></table>
+            </div>
+            <p class="note" style="margin-top:10px">Cảnh báo giống cột "Cảnh báo nhả đơn" của bảng Ngoài giờ: rê chuột lên nhãn để xem lý do; số <b>≈ km</b> là khoảng cách ước tính từ địa chỉ chữ (phần mềm chưa xuất tọa độ trả check). Dòng mới tải lên hiện <b>Đang chờ tính</b> khoảng 1–2 phút; địa chỉ chưa tra bản đồ được bổ sung dần qua các lần tính lại. <b>Ghi chú</b> là ghi chú theo khách chị gõ ở mục Ngoài giờ. Dữ liệu bản đồ © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>.</p>
+          </div>
+        </div>
+      </section>
+
       <section id="gui-bao-cao" data-title="Gửi báo cáo" hidden>
         <div class="sec-head"><div class="sec-no">4</div><div>
           <h2>Gửi báo cáo <span class="who auto">Tự động</span></h2>
@@ -534,10 +610,11 @@ button.ng-tag:hover { filter: brightness(.95); text-decoration: underline; }
     <footer class="site-foot">Kho vận HCM · Trang nội bộ. Dữ liệu chỉ lưu trong kho riêng tư của Kho vận HCM trên GitHub.</footer>
   </div>
 </div>
-<script src="../assets/flows.js?v=20261209a"></script>
+<script src="../assets/flows.js?v=20261212f"></script>
 <script src="../assets/layout.js?v=20261205a"></script>
-<script src="app.js?v=20261211y"></script>
-<script src="ngoai-gio.js?v=20261212e"></script>
+<script src="app.js?v=20261212f"></script>
+<script src="ngoai-gio.js?v=20261212f"></script>
+<script src="chi-tiet-ngay.js?v=20261212f"></script>
 <script src="nguoi-xem.js?v=20261211y"></script>
 <script>
 // Moi dau muc la 1 man hinh rieng, chon qua menu trai (#hash).
