@@ -219,15 +219,17 @@
     const g = kmGhiChu(r);
     if (g !== null) {
       const tru = g < r.km ? r.km - g : 0;
-      return { tru, kmThuc: g, ghiChu: true, tat: !!tru && store.khongTru[r.key] === 1 };
+      return { tru, kmThuc: g, kmTinh: g, ghiChu: true, tat: !!tru && store.khongTru[r.key] === 1 };
     }
     const v = cbOf(r), x = Array.isArray(v) ? v[4] : null;
     if (!x) return null;
     if (x.khong) return { khong: x.khong };
-    const tru = x.kmThuc < r.km ? r.km - x.kmThuc : 0;
-    return { tru, kmThuc: x.kmThuc, saiSo: x.saiSo, nguon: x.nguon, tat: !!tru && store.khongTru[r.key] === 1 };
+    // km hệ thống ước tính: chỉ trừ phần CHẮC CHẮN = km ước tính + sai số (chị chốt 12/12/2026)
+    const kmTinh = Math.round((x.kmThuc + (x.saiSo || 0)) * 100) / 100;
+    const tru = kmTinh < r.km ? r.km - kmTinh : 0;
+    return { tru, kmThuc: x.kmThuc, kmTinh, saiSo: x.saiSo, nguon: x.nguon, tat: !!tru && store.khongTru[r.key] === 1 };
   }
-  const kmTien = r => { const t = truKm(r); return t && t.tru && !t.tat ? t.kmThuc : r.km; };
+  const kmTien = r => { const t = truKm(r); return t && t.tru && !t.tat ? t.kmTinh : r.km; };
   // Trả check bấm ngay tại kho, khách ở nơi khác (chị chốt 11/12/2026: "KHÔNG TÍNH THƯỞNG DO CHECK TẠI ĐỊA ĐIỂM
   // KHO") -> 0đ, không chiếm lượt "đơn chỉ thưởng 1 lần"/"cùng khách trong ngày". "Vẫn tính" = store.khongTru.
   const MUC_KHO = '⚠ Trả check tại kho';
@@ -539,10 +541,10 @@
     if (t.khong) return `<span class="ng-tra" title="${esc(t.khong)} — giữ km phần mềm">chưa ước tính được</span>`;
     const uoc = t.ghiChu ? `Km thực ${km1(t.kmThuc)} km theo ghi chú của chị (từ công ty đến khách).`
       : `Km thực ≈ ${km1(t.kmThuc)} km (±${km1(t.saiSo)}) = đường chim bay từ điểm nhận check (${esc(r.diaNhan || '—')}; lấy theo ${esc(t.nguon)}) đến vị trí khách.`;
-    if (!t.tru) return `<span class="ng-tra" title="${uoc} Không nhỏ hơn km phần mềm ${km1(r.km)} km → không trừ.">không trừ<br>(km thực ${t.ghiChu ? '' : '≈ '}${km1(t.kmThuc)}${t.ghiChu ? ', ghi chú' : ''})</span>`;
-    const giai = `${uoc} Km phần mềm ${km1(r.km)} km đo tới điểm trả check (sai chỗ) → trừ ${km1(t.tru)} km, tính tiền theo ${km1(t.kmThuc)} km.`;
+    if (!t.tru) return `<span class="ng-tra" title="${uoc}${t.ghiChu ? '' : ` Phần chắc chắn ${km1(t.kmTinh)} km (km ước tính + sai số)`} không nhỏ hơn km phần mềm ${km1(r.km)} km → không trừ.">không trừ<br>(km thực ${t.ghiChu ? '' : '≈ '}${km1(t.kmThuc)}${t.ghiChu ? ', ghi chú' : ''})</span>`;
+    const giai = `${uoc} Km phần mềm ${km1(r.km)} km đo tới điểm trả check (sai chỗ) → trừ ${km1(t.tru)} km, tính tiền theo ${km1(t.kmTinh)} km${t.ghiChu ? '' : ` (chỉ trừ phần chắc chắn: ${km1(t.kmThuc)} + sai số ${km1(t.saiSo)})`}.`;
     if (t.tat) return `<span class="ng-tru tat" title="${giai} Chị đã chọn KHÔNG trừ dòng này.">−${km1(t.tru)}</span><span class="ng-tra">đã bỏ trừ</span><button type="button" class="ng-bo" data-khongtru title="Trừ lại theo km thực">Trừ lại</button>`;
-    return `<span class="ng-tru" title="${giai}">−${km1(t.tru)}</span><span class="ng-tra">tính ${km1(t.kmThuc)} km${t.ghiChu ? ' (ghi chú)' : ''}</span><button type="button" class="ng-bo" data-khongtru title="Giữ km phần mềm cho dòng này (vd chị đã kiểm tra, trả check đúng chỗ)">Không trừ</button>`;
+    return `<span class="ng-tru" title="${giai}">−${km1(t.tru)}</span><span class="ng-tra">tính ${km1(t.kmTinh)} km${t.ghiChu ? ' (ghi chú)' : ''}</span><button type="button" class="ng-bo" data-khongtru title="Giữ km phần mềm cho dòng này (vd chị đã kiểm tra, trả check đúng chỗ)">Không trừ</button>`;
   }
   function renderDay() {
     if (!curDay) { $('ngDayCard').hidden = true; return; }
@@ -1103,7 +1105,7 @@
       put(r, 13, x.diaChi); put(r, 14, kT, null, '0.00'); put(r, 15, t.tien, null, '#,##0');
       if (x.nhan !== null && x.nhan !== undefined) put(r, 16, Math.max(0, Math.floor((x.tra - x.nhan) / 86400)));
       put(r, 17, x.xe); put(r, 18, x.giao);
-      put(r, 19, [ghiChuOf(x), t.kho ? 'Trả check tại kho: không tính hỗ trợ' : '', kT !== x.km ? (kmGhiChu(x) !== null ? `Nhả sai km: trừ ${km1(x.km - kT)} km (app ghi ${km1(x.km)} km, tính theo km thực ${km1(kT)} km trong ghi chú)` : `Trả check xa khách: trừ ${km1(x.km - kT)} km (app ghi ${km1(x.km)} km, tính theo ${km1(kT)} km từ điểm nhận check đến khách)`) : '', t.trung ? 'Trùng khách trong ngày' : '', t.trungDon ? `Đơn đã thưởng lúc ${vnDM(t.trungDon.day)} ${hm(t.trungDon.tra)}` : '', ma && x.nv && ma !== x.nv.ma ? 'Đổi người tính' : ''].filter(Boolean).join('; '));
+      put(r, 19, [ghiChuOf(x), t.kho ? 'Trả check tại kho: không tính hỗ trợ' : '', kT !== x.km ? (kmGhiChu(x) !== null ? `Nhả sai km: trừ ${km1(x.km - kT)} km (app ghi ${km1(x.km)} km, tính theo km thực ${km1(kT)} km trong ghi chú)` : `Trả check xa khách: trừ ${km1(x.km - kT)} km (app ghi ${km1(x.km)} km, tính theo ${km1(kT)} km = km ước tính từ điểm nhận check đến khách + sai số)`) : '', t.trung ? 'Trùng khách trong ngày' : '', t.trungDon ? `Đơn đã thưởng lúc ${vnDM(t.trungDon.day)} ${hm(t.trungDon.tra)}` : '', ma && x.nv && ma !== x.nv.ma ? 'Đổi người tính' : ''].filter(Boolean).join('; '));
     });
     r++;
     put(r, 0, 'TỔNG CỘNG', T); for (let c = 1; c < 15; c++) put(r, c, '', T);
