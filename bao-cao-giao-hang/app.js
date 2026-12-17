@@ -76,6 +76,7 @@
       if (run.status !== 'completed') { setStatus(statusEl, `${prefix} ⏳ Hệ thống đang tính lại… (${link})`, 'good'); continue; }
       if (run.conclusion === 'success') {
         setStatus(statusEl, `${prefix} ✅ Đã tính lại xong — xem ở mục <a href="#ket-qua">Kết quả tính</a>. ${prefix.includes('tải lên') ? 'Nếu là file tháng đang chạy và có số liệu mới, mail hằng ngày đã được gửi luôn. Duyệt giao ngoài giờ hôm qua ở mục <a href="#ngoai-gio">Ngoài giờ</a>' : 'Không gửi mail'}. (${link})`, 'good');
+        kqLoadedFor = null;
         if (onDone) onDone(true);
       } else {
         setStatus(statusEl, `${prefix} ❌ Tính lại bị lỗi — ${link}`, 'bad');
@@ -101,6 +102,7 @@
     $('xnCard').hidden = !connected;
     $('ngCard').hidden = !connected;
     if ($('ctCard')) $('ctCard').hidden = !connected;
+    if ($('ccCard')) $('ccCard').hidden = !connected;
   }
   // Token co GHI duoc khong? repo.permissions la quyen cua TAI KHOAN (chu kho luon push=true), khong phai
   // cua token -> thu tao 1 nhanh voi sha gia (0000…): token chi doc bi 403/404, token ghi duoc bi 422
@@ -217,7 +219,29 @@
   }
 
   // ------------------------------------------------------------ tải file lên
+  // 2 kiểu file: (1) file "Danh sách check kiện hàng" xuất từ phần mềm (chỉ sheet check) — chấm công / GHI CHÚ / MNV lấy
+  // trên web (mục Chấm công & ghi chú), file được lưu thành file của tháng theo ngày trả check; (2) file tháng đủ 4 sheet
+  // như trước (tháng đã có chấm công trên web thì 3 sheet trong file không được dùng).
   let picked = null;
+  const p2 = n => String(n).padStart(2, '0');
+  const foldName = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').toLowerCase();
+  function tenFileThang(ky) {
+    const [y, m] = ky.split('-').map(Number);
+    const hop = files.filter(f => { const a = foldName(f.name).match(/thang\s*0?(\d{1,2})\D{0,3}(\d{4})/); return a && +a[1] === m && +a[2] === y; });
+    if (hop.length) return (hop.find(f => f.name === latestName) || hop[hop.length - 1]).name;
+    return `GIAO HÀNG THÁNG ${m}.${y}.xlsx`;
+  }
+  function guessKy(rows) {
+    const H = (rows[0] || []).map(v => String(v || '').toLowerCase());
+    const c = H.findIndex(h => h.includes('thời gian trả check'));
+    const cnt = {};
+    if (c < 0 || !window.KVH_CC) return null;
+    for (let i = 1; i < rows.length; i++) {
+      const sec = rows[i] && window.KVH_CC.toSec(rows[i][c]);
+      if (sec !== null && sec !== undefined) { const k = new Date(sec * 1000).toISOString().slice(0, 7); cnt[k] = (cnt[k] || 0) + 1; }
+    }
+    return Object.keys(cnt).sort((a, b) => cnt[b] - cnt[a])[0] || null;
+  }
   function pick(file) {
     const status = $('upStatus');
     if (!/\.xlsx$/i.test(file.name)) { setStatus(status, 'Chỉ nhận file <b>.xlsx</b>.', 'bad'); return; }
@@ -225,29 +249,55 @@
     $('upDropTitle').textContent = 'Đã chọn file';
     $('upDropSub').innerHTML = `<span class="dz-file">📄 ${esc(file.name)}</span>`;
     const reader = new FileReader();
-    reader.onload = ev => {
+    reader.onload = async ev => {
       const buf = ev.target.result;
-      picked = { file, bytes: new Uint8Array(buf) };
-      const exists = files.find(f => f.name === file.name);
+      picked = { file, bytes: new Uint8Array(buf), target: file.name, buf };
       let items = [], ok = true;
+      $('upSend').disabled = true;
+      $('upCheck').innerHTML = '<ul><li>Đang kiểm tra file…</li></ul>'; $('upCheck').hidden = false;
       try {
         const wb = XLSX.read(buf, { type: 'array', bookSheets: false, sheetRows: 2 });
         const r = checkWorkbook(wb);
+        const du3 = !!(r.found.cc && r.found.gc && r.found.mnv);
         const line = (v, label) => v ? `<li class="good">✓ ${label}: <b>${esc(v)}</b></li>` : `<li class="bad">✗ Thiếu sheet ${label}</li>`;
-        items.push(line(r.found.check, 'Dữ liệu check đơn'));
-        items.push(line(r.found.cc, 'Chấm công'));
-        items.push(line(r.found.gc, 'GHI CHÚ'));
-        items.push(line(r.found.mnv, 'MNV'));
-        ok = !!(r.found.check && r.found.cc && r.found.gc && r.found.mnv);
-        if (r.thang) items.push(`<li class="good">✓ Kỳ tính: <b>Tháng ${r.thang}${r.nam ? '/' + r.nam : ''}</b> (nhận từ tên sheet)</li>`);
-        else if (ok) items.push(`<li>• Không đọc được tháng từ tên sheet Chấm công (dạng "Chấm công T9.26") — hệ thống sẽ lấy theo ngày trong dữ liệu.</li>`);
-        if (r.extra.length) items.push(`<li>• Sheet khác (${r.extra.map(esc).join(', ')}) được giữ nguyên, không dùng để tính.</li>`);
+        if (!r.found.check) {
+          ok = false;
+          items.push('<li class="bad">✗ Không thấy sheet dữ liệu check đơn (cần cột <code>Mã các đơn hàng</code>, <code>Thời gian trả Check</code>, <code>Người giao hàng</code>)</li>');
+        } else {
+          items.push(line(r.found.check, 'Dữ liệu check đơn'));
+          const full = XLSX.read(buf, { type: 'array', sheets: [r.found.check] });
+          const rows = XLSX.utils.sheet_to_json(full.Sheets[r.found.check], { header: 1, raw: true, defval: null });
+          const ky = r.thang && r.nam ? `${r.nam}-${p2(r.thang)}` : guessKy(rows);
+          picked.ky = ky;
+          const kyTxt = ky ? `tháng ${+ky.slice(5)}/${ky.slice(0, 4)}` : '';
+          let kt = { coWeb: false };
+          if (ky && window.KVH_CC) { try { kt = await window.KVH_CC.kiemTraChoTaiLen(rows, ky); } catch (e) { kt = { coWeb: false, loi: e.message }; } }
+          if (ky) items.push(`<li class="good">✓ Kỳ tính: <b>${kyTxt}</b>${kt.last ? ` · có trả check đến ngày <b>${p2(kt.last)}/${ky.slice(5)}</b>` : ''}</li>`);
+          const nutNhap = '<button type="button" class="linkbtn" data-nhap3>Lấy 3 sheet trong file vào web</button>';
+          if (kt.coWeb) {
+            items.push(`<li class="good">✓ Chấm công, ghi chú &amp; MNV ${kyTxt}: <b>lấy trên web</b> (${kt.soNv} NV${kt.capNhat ? ', lưu lần cuối ' + esc(kt.capNhat) : ''}) — <a href="#cham-cong">xem / sửa</a></li>`);
+            if (du3) items.push(`<li>• File có sẵn sheet Chấm công / GHI CHÚ / MNV — <b>không dùng</b> (tháng này lấy trên web). Muốn dùng số trong file: ${nutNhap}</li>`);
+            if (kt.thieu.length) items.push(`<li class="bad">⚠ Có trả check nhưng <b>chưa chấm công</b>: ${kt.thieu.map(esc).join(', ')} — ngày đó sẽ không được đánh giá. Nên <a href="#cham-cong">chấm công</a> trước khi tải (mail hằng ngày gửi ngay khi tải xong).</li>`);
+            if (kt.ngoai) items.push(`<li>• ${kt.ngoai} người giao hàng trong file không có trong MNV (không tính điểm) — xem ở thẻ <a href="#cham-cong">Nhân viên (MNV)</a>.</li>`);
+            if (!du3) picked.target = tenFileThang(ky);
+          } else if (du3) {
+            items.push(line(r.found.cc, 'Chấm công'), line(r.found.gc, 'GHI CHÚ'), line(r.found.mnv, 'MNV'));
+            items.push(`<li>• ${kyTxt ? kyTxt[0].toUpperCase() + kyTxt.slice(1) : 'Tháng này'} chưa có chấm công trên web — dùng 3 sheet trong file như trước. Muốn từ nay chỉ tick trên web: ${nutNhap}</li>`);
+          } else {
+            ok = false;
+            items.push(`<li class="bad">✗ ${kyTxt ? 'Chưa có chấm công ' + kyTxt + ' trên web' : 'Không đọc được tháng'} và file không có đủ sheet Chấm công / GHI CHÚ / MNV — sang mục <a href="#cham-cong">Chấm công &amp; ghi chú</a> tạo ${kyTxt || 'tháng'} rồi tải lại.</li>`);
+          }
+        }
+        if (r.extra.length && du3) items.push(`<li>• Sheet khác (${r.extra.map(esc).join(', ')}) được giữ nguyên, không dùng để tính.</li>`);
       } catch (err) {
         ok = false; items.push(`<li class="bad">✗ Không đọc được file: ${esc(err.message)}</li>`);
       }
-      items.push(exists
-        ? `<li>↻ Sẽ <b>ghi đè</b> file cùng tên đang có (cập nhật trong tháng). Bản cũ vẫn lưu trong lịch sử.</li>`
-        : `<li>＋ Là <b>file mới</b> — hệ thống sẽ dùng file này làm tháng hiện tại.</li>`);
+      const exists = files.find(f => f.name === picked.target);
+      if (ok) items.push(picked.target !== file.name
+        ? `<li>${exists ? '↻' : '＋'} Lưu thành <b>${esc(picked.target)}</b> — ${exists ? '<b>ghi đè</b> file của tháng đang có (bản cũ vẫn lưu trong lịch sử)' : 'file mới của tháng'}.</li>`
+        : exists
+          ? `<li>↻ Sẽ <b>ghi đè</b> file cùng tên đang có (cập nhật trong tháng). Bản cũ vẫn lưu trong lịch sử.</li>`
+          : `<li>＋ Là <b>file mới</b> — hệ thống sẽ dùng file này làm tháng hiện tại.</li>`);
       $('upCheck').innerHTML = `<ul>${items.join('')}</ul>`;
       $('upCheck').hidden = false;
       $('upSend').disabled = !ok;
@@ -255,6 +305,11 @@
     };
     reader.readAsArrayBuffer(file);
   }
+  $('upCheck').addEventListener('click', async e => {
+    if (!e.target.hasAttribute('data-nhap3') || !picked || !window.KVH_CC) return;
+    const wb = XLSX.read(picked.buf, { type: 'array' });
+    await window.KVH_CC.nhapTuWorkbook(wb, window.KVH_CC.kyTuWorkbook(wb) || picked.ky);
+  });
   const dz = $('upDrop'), fileInput = $('upFile');
   dz.addEventListener('click', () => fileInput.click());
   dz.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fileInput.click(); } });
@@ -267,7 +322,7 @@
     if (!picked) return;
     const btn = $('upSend'), status = $('upStatus');
     btn.disabled = true;
-    const name = picked.file.name;
+    const name = picked.target || picked.file.name;
     setStatus(status, '⏳ Đang tải file lên…');
     try {
       await refreshList();
@@ -610,12 +665,13 @@
     if (id === 'xac-nhan' && !xnLoaded) loadXacNhan();
     if (id === 'ngoai-gio') document.dispatchEvent(new CustomEvent('kvh:ngoai-gio'));
     if (id === 'chi-tiet-ngay') document.dispatchEvent(new CustomEvent('kvh:chi-tiet-ngay'));
+    if (id === 'cham-cong') document.dispatchEvent(new CustomEvent('kvh:cham-cong'));
   }
   document.addEventListener('kvh:section', e => loadSectionData(e.detail));
 
   // Cầu nối cho các mục viết ở file riêng (ngoai-gio.js): dùng chung kết nối và danh sách file.
   window.KVH_BCGH = {
-    gh, getRaw, toBase64, saveBlob, setStatus, esc, pathOf, connect, OWNER, REPO,
+    gh, getRaw, toBase64, saveBlob, setStatus, esc, pathOf, connect, watchRun, OWNER, REPO,
     get connected() { return connected; }, get readOnly() { return readOnly; }, get files() { return files; }, get latestName() { return latestName; },
   };
 

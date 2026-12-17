@@ -26,6 +26,7 @@ window.KVH_MENU = [
     muc: [
       { ten: 'Tổng quan', href: 'bao-cao-giao-hang/#tong-quan' },
       { ten: 'Chuẩn bị dữ liệu', href: 'bao-cao-giao-hang/#chuan-bi' },
+      { ten: 'Chấm công & ghi chú', href: 'bao-cao-giao-hang/#cham-cong' },
       { ten: 'Cập nhật dữ liệu', href: 'bao-cao-giao-hang/#cap-nhat' },
       { ten: 'Kết quả tính', href: 'bao-cao-giao-hang/#ket-qua' },
       { ten: 'Ngoài giờ', href: 'bao-cao-giao-hang/#ngoai-gio' },
