@@ -86,15 +86,16 @@
   }
   // ngày d của tháng k chưa vào mail hằng ngày nào (mail lần tới sẽ có) — mail bỏ qua hôm nay (chưa đủ ngày)
   function chuaGuiMail(k, d, den = daGui.du_lieu_den) {
-    const hn = homNay(), x = `${k}-${p2(d)}`;
-    return x > String(den || '') && x < `${hn.k}-${p2(hn.d)}`;
+    return `${k}-${p2(d)}` > String(den || '') && !tuHomNay(k, d);
   }
+  // hôm nay trở đi: chưa vào mail, thường mai mới chấm công -> không nhắc
+  function tuHomNay(k, d) { const hn = homNay(); return `${k}-${p2(d)}` >= `${hn.k}-${p2(hn.d)}`; }
   // ai có trả check mà chưa chấm công: moi = ngày mail đang chờ, cu = ngày đã gửi mail (không được đánh giá)
   function thieuChamCong() {
     const moi = [], cu = [];
     for (const nv of cur.nhanVien) {
       const cd = coDon[fold(nv.hoTen)] || {}, row = cur.chamCong[khoa(nv)] || {};
-      for (const d of Object.keys(cd).sort((a, b) => a - b)) if (!row[d]) (chuaGuiMail(ky, d) ? moi : cu).push(`${nv.hoTen.split(' ').pop()} ${p2(d)}`);
+      for (const d of Object.keys(cd).sort((a, b) => a - b)) if (!row[d] && !tuHomNay(ky, d)) (chuaGuiMail(ky, d) ? moi : cu).push(`${nv.hoTen.split(' ').pop()} ${p2(d)}`);
     }
     return { moi, cu };
   }
@@ -258,7 +259,7 @@
           const w = trongSo(v);
           tong.tong += w.tong; tong.P += w.P; tong.Ro += w.Ro;
           if (v && !w.biet) { c += ' sai'; tip = `Mã "${v}" không được tính công / phép trong báo cáo — dùng mã chuẩn (vd C/P.s = sáng phép, chiều làm)`; }
-          if (!v && cd[d]) { c += ' quen'; tip = `Có ${cd[d]} lần trả check ngày ${p2(d)} nhưng chưa chấm công — ` + (chuaGuiMail(ky, d) ? 'mail hằng ngày đang chờ ngày này' : 'ngày này sẽ không được đánh giá'); }
+          if (!v && cd[d] && !tuHomNay(ky, d)) { c += ' quen'; tip = `Có ${cd[d]} lần trả check ngày ${p2(d)} nhưng chưa chấm công — ` + (chuaGuiMail(ky, d) ? 'mail hằng ngày đang chờ ngày này' : 'ngày này sẽ không được đánh giá'); }
         } else {
           const l = gcLoai(v); if (l) g[l] += gcPhan(v);
           if (v && !GC_BIET.has(gcKey(v))) { c += ' sai'; tip = `Mã "${v}" không có trong danh sách mã GHI CHÚ — hệ thống sẽ bỏ qua`; }
@@ -619,7 +620,7 @@
     Object.values(out).forEach(o => Object.keys(o).forEach(x => { last = Math.max(last, +x); }));
     for (const nv of d.nhanVien) {
       const cd = out[fold(nv.hoTen)] || {}, row = d.chamCong[khoa(nv)] || {};
-      for (const x of Object.keys(cd).sort((a, b) => a - b)) if (!row[x]) {
+      for (const x of Object.keys(cd).sort((a, b) => a - b)) if (!row[x] && !tuHomNay(k, x)) {
         const s = `${nv.hoTen} ${p2(x)}/${k.slice(5)}`;
         thieu.push(s); (chuaGuiMail(k, x) ? thieuMoi : thieuCu).push(s);
       }
