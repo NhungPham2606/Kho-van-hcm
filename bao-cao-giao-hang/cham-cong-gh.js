@@ -1,7 +1,9 @@
 // Mục "Chấm công & ghi chú" (trang Báo cáo giao hàng): thay 3 sheet "Chấm công Tm.yy", "GHI CHÚ", "MNV"
 // trong file Excel tháng. Dữ liệu lưu ở kho riêng tư: cham-cong-giao-hang/<YYYY-MM>.json
 //   { ky, nhanVien: [{maNV, hoTen, phongBan, chucVu, ghiChu}], chamCong: {maNV: {ngày: mã}}, ghiChu: {maNV: {ngày: mã}}, capNhat }
-// Lưu xong hệ thống tự tính lại file tháng đó (không gửi mail). Khi tính, script Python (du_lieu_web.py) dựng lại
+// Lưu xong hệ thống tự tính lại file tháng đó (không gửi mail — trừ khi mail hằng ngày đang CHỜ chấm công: file check
+// đã tải lên có ngày mới mà chưa chấm công -> chấm đủ, Lưu là gửi; trạng thái ở data/da_gui_mail.json "cho_cham_cong").
+// Khi tính, script Python (du_lieu_web.py) dựng lại
 // đúng 3 sheet này trong file kết quả — nên hằng ngày chỉ cần tải file "Danh sách check kiện hàng".
 // Tháng nào có file này thì 3 sheet trong file Excel tải lên bị bỏ qua (web là nguồn chính).
 (function () {
@@ -54,6 +56,7 @@
   // ------------------------------------------------------------ trạng thái
   let loaded = false, kys = [], ky = null, sha = null, goc = null, cur = null, tab = 'cham';
   let thangMoi = false;    // tháng chưa có trên hệ thống (lưu lần đầu sẽ tạo)
+  let daGui = {};          // data/da_gui_mail.json: {du_lieu_den: ngày cuối đã vào mail hằng ngày, cho_cham_cong?: {...}}
   let coDon = {};          // {fold(tên): {ngày: số lần trả check}} từ file dữ liệu tháng (để nhắc ngày quên chấm)
   let tenTrongFile = {};   // {fold(tên): tên gốc} người giao hàng trong file
   let fileThang = null;
@@ -77,6 +80,26 @@
       return { data: JSON.parse(text), sha: meta.sha };
     } catch (e) { if (e.status === 404) return { data: null, sha: null }; throw e; }
   }
+  async function loadDaGui() {
+    try { daGui = (await getJson('data/da_gui_mail.json')).data || {}; } catch (e) { daGui = {}; }
+    return daGui;
+  }
+  // ngày d của tháng k chưa vào mail hằng ngày nào (mail lần tới sẽ có) — mail bỏ qua hôm nay (chưa đủ ngày)
+  function chuaGuiMail(k, d, den = daGui.du_lieu_den) {
+    const hn = homNay(), x = `${k}-${p2(d)}`;
+    return x > String(den || '') && x < `${hn.k}-${p2(hn.d)}`;
+  }
+  // ai có trả check mà chưa chấm công: moi = ngày mail đang chờ, cu = ngày đã gửi mail (không được đánh giá)
+  function thieuChamCong() {
+    const moi = [], cu = [];
+    for (const nv of cur.nhanVien) {
+      const cd = coDon[fold(nv.hoTen)] || {}, row = cur.chamCong[khoa(nv)] || {};
+      for (const d of Object.keys(cd).sort((a, b) => a - b)) if (!row[d]) (chuaGuiMail(ky, d) ? moi : cu).push(`${nv.hoTen.split(' ').pop()} ${p2(d)}`);
+    }
+    return { moi, cu };
+  }
+  const coSoLieuChuaGui = () => Object.values(coDon).some(o => Object.keys(o).some(d => chuaGuiMail(ky, d)));
+  const ngayVN = s => s ? `${s.slice(8, 10)}/${s.slice(5, 7)}` : '';
   async function listKy() {
     try {
       const items = await B().gh(`/contents/${DIR}?ref=main&t=${Date.now()}`);
@@ -99,7 +122,7 @@
       const now = homNay().k;
       if (!k) k = kys.includes(now) ? now : (kys[kys.length - 1] || now);
       ky = k;
-      const r = await getJson(`${DIR}/${k}.json`);
+      const [r] = await Promise.all([getJson(`${DIR}/${k}.json`), loadDaGui()]);
       sha = r.sha;
       thangMoi = !r.data;
       if (r.data) goc = chuanHoa(r.data, k);
@@ -235,7 +258,7 @@
           const w = trongSo(v);
           tong.tong += w.tong; tong.P += w.P; tong.Ro += w.Ro;
           if (v && !w.biet) { c += ' sai'; tip = `Mã "${v}" không được tính công / phép trong báo cáo — dùng mã chuẩn (vd C/P.s = sáng phép, chiều làm)`; }
-          if (!v && cd[d]) { c += ' quen'; tip = `Có ${cd[d]} lần trả check ngày ${p2(d)} nhưng chưa chấm công — ngày này sẽ không được đánh giá`; }
+          if (!v && cd[d]) { c += ' quen'; tip = `Có ${cd[d]} lần trả check ngày ${p2(d)} nhưng chưa chấm công — ` + (chuaGuiMail(ky, d) ? 'mail hằng ngày đang chờ ngày này' : 'ngày này sẽ không được đánh giá'); }
         } else {
           const l = gcLoai(v); if (l) g[l] += gcPhan(v);
           if (v && !GC_BIET.has(gcKey(v))) { c += ' sai'; tip = `Mã "${v}" không có trong danh sách mã GHI CHÚ — hệ thống sẽ bỏ qua`; }
@@ -279,21 +302,20 @@
   }
 
   function renderCanhBao() {
-    // ô có trả check mà chưa chấm công (cả tháng)
-    const thieu = [];
-    for (const nv of cur.nhanVien) {
-      const cd = coDon[fold(nv.hoTen)] || {}, row = cur.chamCong[khoa(nv)] || {};
-      for (const d of Object.keys(cd)) if (!row[d]) thieu.push(`${nv.hoTen.split(' ').pop()} ${p2(d)}`);
-    }
+    // ô có trả check mà chưa chấm công (cả tháng): ngày mail đang chờ / ngày đã gửi mail
+    const thieu = thieuChamCong();
+    const cho = daGui.cho_cham_cong && daGui.cho_cham_cong.ky === ky;
     const sai = [];
     for (const nv of cur.nhanVien) {
       const row = cur.chamCong[khoa(nv)] || {};
       for (const [d, v] of Object.entries(row)) if (v && !trongSo(v).biet) sai.push(`${nv.hoTen.split(' ').pop()} ${p2(d)} "${v}"`);
     }
     const parts = [];
-    if (thieu.length) parts.push(`<b>Có trả check nhưng chưa chấm công</b> (ngày đó sẽ không được đánh giá): ${thieu.map(esc).join(', ')}`);
-    if (sai.length) parts.push(`<b>Mã không được tính công / phép</b>: ${sai.map(esc).join(', ')} — nếu là sáng phép chiều làm thì dùng <code>C/P.s</code>, sáng làm chiều phép dùng <code>S/P.c</code>`);
-    $('ccCanh').innerHTML = parts.map(p => `<div>⚠ ${p}</div>`).join('');
+    if (thieu.moi.length) parts.push(`⏳ <b>Mail hằng ngày đang chờ chấm công</b>: ${thieu.moi.map(esc).join(', ')} — chấm xong hết rồi bấm <b>Lưu</b>, mail tự gửi.`);
+    else if (cho && coSoLieuChuaGui()) parts.push(dirty() ? '✓ Đã chấm đủ các ngày mail đang chờ — bấm <b>Lưu</b> là mail hằng ngày gửi luôn.' : '⏳ Mail hằng ngày đang được gửi…');
+    if (thieu.cu.length) parts.push(`⚠ <b>Có trả check nhưng chưa chấm công</b> (ngày đã gửi mail, không được đánh giá): ${thieu.cu.map(esc).join(', ')}`);
+    if (sai.length) parts.push(`⚠ <b>Mã không được tính công / phép</b>: ${sai.map(esc).join(', ')} — nếu là sáng phép chiều làm thì dùng <code>C/P.s</code>, sáng làm chiều phép dùng <code>S/P.c</code>`);
+    $('ccCanh').innerHTML = parts.map(p => `<div>${p}</div>`).join('');
     $('ccCanh').hidden = !parts.length;
   }
 
@@ -464,8 +486,17 @@
         if (!kys.includes(ky)) kys.push(ky);
         fillKy(); render();
         const pre = `✅ Đã lưu ${kyText(ky)}.`;
-        msg(`${pre} Hệ thống đang tính lại báo cáo tháng này (không gửi mail)…`, 'good');
-        if (B().watchRun) B().watchRun(res.commit.sha, $('ccStatus'), pre);
+        const t = thieuChamCong(), moi = coSoLieuChuaGui();
+        msg(`${pre} ` + (!moi ? 'Hệ thống đang tính lại báo cáo tháng này (không gửi mail)…'
+          : t.moi.length ? `Hệ thống đang tính lại. Mail hằng ngày <b>vẫn chờ</b>: còn ${t.moi.map(esc).join(', ')} chưa chấm công.`
+          : 'Hệ thống đang tính lại và <b>gửi mail hằng ngày</b> đang chờ…'), 'good');
+        const denTruoc = daGui.du_lieu_den;
+        if (B().watchRun) B().watchRun(res.commit.sha, $('ccStatus'), pre, async okRun => {
+          if (!okRun) return;
+          await loadDaGui(); render();
+          if (daGui.du_lieu_den && daGui.du_lieu_den !== denTruoc) msg(`${pre} ✅ Đã tính lại xong và <b>đã gửi mail hằng ngày</b> (số liệu đến ${ngayVN(daGui.du_lieu_den)}).`, 'good');
+          else if (daGui.cho_cham_cong) msg(`${pre} ✅ Đã tính lại xong. ⏳ Mail hằng ngày <b>vẫn chờ chấm công</b>: ${(daGui.cho_cham_cong.thieu || []).map(esc).join(', ')}.`, 'good');
+        });
         document.dispatchEvent(new CustomEvent('kvh:cham-cong-luu', { detail: ky }));
         return;
       } catch (e) {
@@ -582,18 +613,22 @@
     if (!r.data) return { coWeb: false };
     const d = chuanHoa(r.data, k);
     const { out } = demTraCheck(rowsCheck, k);
-    const thieu = [];
+    await loadDaGui();
+    const thieu = [], thieuMoi = [], thieuCu = [];
     let last = 0;
     Object.values(out).forEach(o => Object.keys(o).forEach(x => { last = Math.max(last, +x); }));
     for (const nv of d.nhanVien) {
       const cd = out[fold(nv.hoTen)] || {}, row = d.chamCong[khoa(nv)] || {};
-      for (const x of Object.keys(cd)) if (!row[x]) thieu.push(`${nv.hoTen} ${p2(x)}/${k.slice(5)}`);
+      for (const x of Object.keys(cd).sort((a, b) => a - b)) if (!row[x]) {
+        const s = `${nv.hoTen} ${p2(x)}/${k.slice(5)}`;
+        thieu.push(s); (chuaGuiMail(k, x) ? thieuMoi : thieuCu).push(s);
+      }
     }
     const co = new Set(d.nhanVien.map(n => fold(n.hoTen)));
-    return { coWeb: true, thieu, last, soNv: d.nhanVien.length, capNhat: d.capNhat, ngoai: Object.keys(out).filter(f => !co.has(f)).length };
+    return { coWeb: true, thieu, thieuMoi, thieuCu, last, soNv: d.nhanVien.length, capNhat: d.capNhat, ngoai: Object.keys(out).filter(f => !co.has(f)).length };
   }
-  window.KVH_CC = { kiemTraChoTaiLen, nhapTuWorkbook, demTraCheck, sheetCheck, toSec, kyTuWorkbook };
+  window.KVH_CC = { trangThaiMail: loadDaGui, kiemTraChoTaiLen, nhapTuWorkbook, demTraCheck, sheetCheck, toSec, kyTuWorkbook };
 
   document.addEventListener('kvh:cham-cong', () => { if (!loaded) load(); });
-  document.addEventListener('kvh:data-changed', () => { if (loaded && ky) setTimeout(() => loadCoDon(ky), 1500); });
+  document.addEventListener('kvh:data-changed', () => { if (loaded && ky) setTimeout(() => { loadDaGui(); loadCoDon(ky); }, 1500); });
 })();

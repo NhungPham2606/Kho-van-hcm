@@ -182,7 +182,7 @@ kbd { font: 11px 'IBM Plex Mono', monospace; padding: 1px 5px; border: 1px solid
               <tr><td>Mỗi sáng</td><td>Xuất file <b>Danh sách check kiện hàng</b> từ phần mềm, thả vào mục <a href="#cap-nhat">Cập nhật dữ liệu</a> (không cần đổi tên)</td><td><span class="who manual">Người làm</span></td></tr>
               <tr><td>Mỗi lần tải file / lưu chấm công / sửa chính sách</td><td>Tính lại báo cáo, dựng lại sheet Chấm công / GHI CHÚ / MNV từ web, lưu vào file của tháng</td><td><span class="who auto">Tự động</span></td></tr>
               <tr><td>Sau khi tải file mỗi ngày</td><td>Duyệt giao hàng ngoài giờ: hệ thống tick sẵn, chị bỏ tick dòng không tính ở mục <a href="#ngoai-gio">Ngoài giờ</a></td><td><span class="who manual">Người làm</span></td></tr>
-              <tr><td>9h mỗi sáng</td><td>Gửi 8 mail dashboard cá nhân, CC quản lý</td><td><span class="who auto">Tự động</span></td></tr>
+              <tr><td>Mỗi sáng, sau khi tải file + chấm công</td><td>Gửi mail dashboard cá nhân, CC quản lý (chờ đến khi các ngày mới đã chấm công)</td><td><span class="who auto">Tự động</span></td></tr>
               <tr><td>9h ngày 5</td><td>Gửi mail tổng hợp xếp hạng cả đội tháng</td><td><span class="who auto">Tự động</span></td></tr>
             </tbody>
           </table></div>
@@ -268,7 +268,7 @@ kbd { font: 11px 'IBM Plex Mono', monospace; padding: 1px 5px; border: 1px solid
       <section id="cap-nhat" data-title="Cập nhật dữ liệu" hidden>
         <div class="sec-head"><div class="sec-no">2</div><div>
           <h2>Cập nhật dữ liệu <span class="who manual">Người làm</span></h2>
-          <p>Kéo thả file <b>Danh sách check kiện hàng</b> (xuất từ phần mềm giao hàng) vào khung dưới — hệ thống kiểm tra, ghép với chấm công trên web, tự tính lại và gửi mail hằng ngày. Nhớ <a href="#cham-cong">chấm công</a> trước khi tải.</p>
+          <p>Kéo thả file <b>Danh sách check kiện hàng</b> (xuất từ phần mềm giao hàng) vào khung dưới — hệ thống kiểm tra, ghép với chấm công trên web, tự tính lại và gửi mail hằng ngày. Ngày mới nào có người giao hàng mà chưa <a href="#cham-cong">chấm công</a> thì mail <b>chờ</b>, đến khi bạn chấm và bấm Lưu mới gửi.</p>
         </div></div>
 
         <div class="card" id="upViewer" hidden>
@@ -532,7 +532,7 @@ kbd { font: 11px 'IBM Plex Mono', monospace; padding: 1px 5px; border: 1px solid
           <div class="table-wrap"><table class="plain">
             <thead><tr><th>Loại mail</th><th>Lịch</th><th>Người nhận</th></tr></thead>
             <tbody>
-              <tr><td>Dashboard cá nhân</td><td>Hằng ngày, khoảng 9h</td><td>Mỗi nhân viên 1 mail riêng, CC 2 quản lý. Mail trong tháng gộp thành 1 chuỗi hội thoại.</td></tr>
+              <tr><td>Dashboard cá nhân</td><td>Hằng ngày, ngay khi tải file check lên (ngày mới chưa chấm công thì chờ đến lúc lưu chấm công; quên thì lịch dự phòng chiều/tối vẫn gửi)</td><td>Mỗi nhân viên 1 mail riêng, CC 2 quản lý. Mail trong tháng gộp thành 1 chuỗi hội thoại.</td></tr>
               <tr><td>Tổng hợp xếp hạng</td><td>Ngày 5 hằng tháng, khoảng 9h</td><td>Cả 8 nhân viên, CC 2 quản lý</td></tr>
             </tbody>
           </table></div>
@@ -697,10 +697,10 @@ kbd { font: 11px 'IBM Plex Mono', monospace; padding: 1px 5px; border: 1px solid
 </div>
 <script src="../assets/flows.js?v=20261217a"></script>
 <script src="../assets/layout.js?v=20261205a"></script>
-<script src="app.js?v=20261217a"></script>
+<script src="app.js?v=20261217b"></script>
 <script src="ngoai-gio.js?v=20261212f"></script>
 <script src="chi-tiet-ngay.js?v=20261212f"></script>
-<script src="cham-cong-gh.js?v=20261217a"></script>
+<script src="cham-cong-gh.js?v=20261217b"></script>
 <script src="nguoi-xem.js?v=20261211y"></script>
 <script>
 // Moi dau muc la 1 man hinh rieng, chon qua menu trai (#hash).

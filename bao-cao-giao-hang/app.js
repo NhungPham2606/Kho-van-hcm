@@ -75,7 +75,7 @@
       const link = `<a href="${run.html_url}" target="_blank" rel="noopener">xem chi tiết ↗</a>`;
       if (run.status !== 'completed') { setStatus(statusEl, `${prefix} ⏳ Hệ thống đang tính lại… (${link})`, 'good'); continue; }
       if (run.conclusion === 'success') {
-        setStatus(statusEl, `${prefix} ✅ Đã tính lại xong — xem ở mục <a href="#ket-qua">Kết quả tính</a>. ${prefix.includes('tải lên') ? 'Nếu là file tháng đang chạy và có số liệu mới, mail hằng ngày đã được gửi luôn. Duyệt giao ngoài giờ hôm qua ở mục <a href="#ngoai-gio">Ngoài giờ</a>' : 'Không gửi mail'}. (${link})`, 'good');
+        setStatus(statusEl, `${prefix} ✅ Đã tính lại xong — xem ở mục <a href="#ket-qua">Kết quả tính</a>. ${prefix.includes('tải lên') ? 'Nếu là file tháng đang chạy và có số liệu mới, mail hằng ngày đã được gửi luôn (ngày mới chưa chấm công thì mail chờ đến khi lưu chấm công). Duyệt giao ngoài giờ hôm qua ở mục <a href="#ngoai-gio">Ngoài giờ</a>' : 'Không gửi mail'}. (${link})`, 'good');
         kqLoadedFor = null;
         if (onDone) onDone(true);
       } else {
@@ -277,7 +277,8 @@
           if (kt.coWeb) {
             items.push(`<li class="good">✓ Chấm công, ghi chú &amp; MNV ${kyTxt}: <b>lấy trên web</b> (${kt.soNv} NV${kt.capNhat ? ', lưu lần cuối ' + esc(kt.capNhat) : ''}) — <a href="#cham-cong">xem / sửa</a></li>`);
             if (du3) items.push(`<li>• File có sẵn sheet Chấm công / GHI CHÚ / MNV — <b>không dùng</b> (tháng này lấy trên web). Muốn dùng số trong file: ${nutNhap}</li>`);
-            if (kt.thieu.length) items.push(`<li class="bad">⚠ Có trả check nhưng <b>chưa chấm công</b>: ${kt.thieu.map(esc).join(', ')} — ngày đó sẽ không được đánh giá. Nên <a href="#cham-cong">chấm công</a> trước khi tải (mail hằng ngày gửi ngay khi tải xong).</li>`);
+            if (kt.thieuMoi.length) items.push(`<li class="bad">⏳ Chưa chấm công: <b>${kt.thieuMoi.map(esc).join(', ')}</b> — <b>mail hằng ngày sẽ chờ</b>. Vẫn tải lên được; mail tự gửi khi bạn <a href="#cham-cong">chấm công</a> đủ những ngày này và bấm Lưu.</li>`);
+            if (kt.thieuCu.length) items.push(`<li>• Có trả check nhưng chưa chấm công (ngày đã gửi mail, không được đánh giá): ${kt.thieuCu.map(esc).join(', ')}</li>`);
             if (kt.ngoai) items.push(`<li>• ${kt.ngoai} người giao hàng trong file không có trong MNV (không tính điểm) — xem ở thẻ <a href="#cham-cong">Nhân viên (MNV)</a>.</li>`);
             if (!du3) picked.target = tenFileThang(ky);
           } else if (du3) {
@@ -335,7 +336,12 @@
       await refreshList();
       kqLoadedFor = null;
       document.dispatchEvent(new CustomEvent('kvh:data-changed', { detail: name }));
-      watchRun(res.commit.sha, status, '✅ Đã tải lên.', () => { refreshList(); kqLoadedFor = null; });
+      watchRun(res.commit.sha, status, '✅ Đã tải lên.', async okRun => {
+        refreshList(); kqLoadedFor = null;
+        if (!okRun || !window.KVH_CC) return;
+        const g = await window.KVH_CC.trangThaiMail();
+        if (g.cho_cham_cong) setStatus(status, `✅ Đã tải lên và tính lại xong. ⏳ <b>Mail hằng ngày đang chờ chấm công</b>: ${(g.cho_cham_cong.thieu || []).map(esc).join(', ')} — sang mục <a href="#cham-cong">Chấm công &amp; ghi chú</a> chấm xong rồi bấm <b>Lưu</b>, mail tự gửi.`, 'bad');
+      });
     } catch (e) {
       setStatus(status, '❌ Tải lên thất bại: ' + esc(e.message), 'bad');
       btn.disabled = false;
